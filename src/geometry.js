@@ -35,6 +35,67 @@ function modelsError(names) {
   return error;
 }
 
+// The detail add-on (dist/lk3d-detail.min.js; detail.js in the ES module and the tools) is given the same way: its
+// make(builders) gets the core's builders and returns what it adds, read by buildScene: { shapes (built as SHAPES are),
+// materials (name → [metalness, roughness, wrap]), and what the renderer reads (slots, perBatch, env, shapeHook) }.
+// Without it, its shapes are refused by name and its materials draw as MATERIAL_FALLBACK says.
+/** @type {any} */
+let detailAddOn = null,
+  /** @type {any} */ detailMake = null;
+/** @param {((builders: any) => any) | null} make */
+const useDetail = (make) => {
+  detailMake = make;
+  detailAddOn = make
+    ? make({ Mesh, M, lathe, tube, sphere, cylinder, buildShape, rgb, MATERIALS, MATERIAL_FALLBACK })
+    : null;
+};
+const detailGiven = () => detailAddOn;
+const detailMakeGiven = () => detailMake; // (for tests that give a stub and put the real one back)
+/** the add-on shapes a scene draws (hull…), when the detail add-on has not been given; else null */
+function detailMissing(spec) {
+  if (detailAddOn) return null;
+  const names = new Set(),
+    look = (shape) => {
+      if (!shape || typeof shape !== 'object') return;
+      for (const kind of ADDON_SHAPES) if (kind in shape) names.add(kind);
+      if (shape.scatter) look(shape.scatter.shape);
+    };
+  // (a scene in a form the engine cannot build is refused by buildScene, plainly: nothing is assumed here)
+  for (const part of Array.isArray(spec && spec.parts) ? spec.parts : [])
+    if (part && Array.isArray(part.shapes)) for (const shape of part.shapes) look(shape);
+  return names.size ? [...names] : null;
+}
+/** the error a scene with add-on shapes gets without the detail add-on: what to load, naming the shapes */
+function detailError(names) {
+  const error = new Error(
+    `lk3d: this scene draws ${names.join(', ')} shapes: load dist/lk3d-detail.min.js after dist/lk3d.min.js`,
+  );
+  /** @type {any} */ (error).addOn = 'detail';
+  return error;
+}
+/** whether a scene uses anything the detail add-on draws (a material, a shape's detail, a texture, env: 'bright') */
+function usesDetail(spec) {
+  if (!spec || typeof spec !== 'object') return false;
+  if (
+    spec.env === 'bright' ||
+    (spec.textures && typeof spec.textures === 'object' && Object.keys(spec.textures).length)
+  )
+    return true;
+  return (Array.isArray(spec.parts) ? spec.parts : []).some(
+    (part) =>
+      part &&
+      typeof part === 'object' &&
+      ((typeof part.material === 'string' && part.material in MATERIAL_FALLBACK) ||
+        part.subsurface ||
+        (Array.isArray(part.shapes) ? part.shapes : []).some(
+          (shape) =>
+            shape &&
+            typeof shape === 'object' &&
+            (shape.seams || shape.bevel || shape.shade || shape.texture || ADDON_SHAPES.some((k) => k in shape)),
+        )),
+  );
+}
+
 // vertices and triangles the scene being built may still make (buildScene sets it: three times its triangle limit): a
 // scene that asks for more is refused as it reaches it, whatever the estimate (least) said, before it can take the
 // page's memory
@@ -501,7 +562,11 @@ function buildShape(shape, quality, context = {}) {
   quality = detail(quality, shape.detail);
   if (shape.scatter) return scatterShape(shape, quality, context);
   if (shape.model != null) return modelShape(shape, context);
-  const kind = Object.keys(SHAPES).find((k) => k in shape);
+  const addOnShapes = (detailAddOn && detailAddOn.shapes) || {},
+    shapes = detailAddOn ? { ...SHAPES, ...addOnShapes } : SHAPES;
+  const lacking = ADDON_SHAPES.find((k) => k in shape && !(k in addOnShapes));
+  if (lacking) throw detailError([lacking]);
+  const kind = Object.keys(shapes).find((k) => k in shape);
   if (!kind)
     throw new Error(
       'lk3d: a shape needs one of ' +
@@ -514,7 +579,7 @@ function buildShape(shape, quality, context = {}) {
   const key = context.cache && JSON.stringify({ ...shape, at: 0, rot: 0, scale: 0, repeat: 0, q: quality });
   let mesh = key && context.cache.get(key);
   if (!mesh) {
-    mesh = SHAPES[kind](shape[kind], shape, { q: quality });
+    mesh = shapes[kind](shape[kind], shape, { q: quality });
     if (shape.color) mesh.paint(shape.color);
     if (key) context.cache.set(key, mesh);
   }
@@ -781,6 +846,12 @@ const ADDON_SHAPES = ['hull'];
 // fine surface detail drawn by the studio look (WebGL 2), in the part's own coordinates: kind, and its default scale
 // (bumps per unit) and strength
 const SURFACES = { brushed: [1, 40], knurl: [2, 60], ribs: [3, 80], grain: [4, 6], skin: [5, 30], cast: [6, 25] };
+// a material's [metalness, roughness, wrap]: the core's, the detail add-on's, or (without it) its fallback's
+const materialOf = (name) =>
+  MATERIALS[name] ||
+  (detailAddOn && detailAddOn.materials && detailAddOn.materials[name]) ||
+  MATERIALS[(MATERIAL_FALLBACK[name] || [])[0]] ||
+  MATERIALS.paint;
 const surface = (spec) =>
   spec && SURFACES[spec.kind]
     ? [SURFACES[spec.kind][0], spec.scale ?? SURFACES[spec.kind][1], spec.strength ?? 0.5]
@@ -1029,11 +1100,11 @@ function build(spec, quality, max, partMax) {
       handle: part.handle || null,
       color: rgb(part.color),
       studioColor: rgb(part.studioColor || part.color),
-      metalRoughness: [...(MATERIALS[part.material || (glass ? 'glass' : 'paint')] || MATERIALS.paint), 0].slice(0, 3),
+      metalRoughness: [...materialOf(part.material || (glass ? 'glass' : 'paint')), 0].slice(0, 3),
       material: part.material || (glass ? 'glass' : 'paint'),
       surfaceDetail: surface(part.surface),
-      refract: part.refract || 0,
-      alpha: part.opacity ?? (glass ? 0.35 : 1),
+      refract: part.refract ?? (part.material === 'clear' ? 0.6 : 0),
+      alpha: part.opacity ?? (glass ? 0.35 : ((MATERIAL_FALLBACK[part.material] || [])[1] ?? 1)),
       xray: !!part.xray,
       accent: !!part.accent,
       cut: part.cut !== false, // (false: whole when the model is cut open: a stand, a frame)
@@ -1048,7 +1119,10 @@ function build(spec, quality, max, partMax) {
       hidden: !!part.hidden,
       hiddenByScene: !!part.hidden, // (what the scene itself hides: set({hide}) adds to it)
       fluid: !!part.fluid, // (a liquid's or a gas's body: its shape changes as it flows, drains or is heated)
-      emission: [0, 0, 0],
+      // light it gives all the time (emit), in its glow colour; the page's glow raises it, never below (api.js)
+      emit: +part.emit || 0,
+      glowLevel: 0,
+      emission: mulv(rgb(part.glow || '#ffcf6a'), +part.emit || 0),
       glowColor: rgb(part.glow || '#ffcf6a'),
       index: partIndex,
     };
@@ -1111,6 +1185,12 @@ export {
   useModels,
   modelsMissing,
   modelsError,
+  useDetail,
+  detailGiven,
+  detailMakeGiven,
+  detailMissing,
+  detailError,
+  usesDetail,
   Mesh,
   SHAPES,
   buildShape,

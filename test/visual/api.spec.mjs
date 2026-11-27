@@ -3461,3 +3461,114 @@ test("with motion reduced, a clip's hold at its end draws no frame while nothing
   expect(got.at).toBe(90);
   expect(got.inHold).toBe(0);
 });
+
+// ---- realism (0.9.0): emit with glow, stats().missing, high contrast (the core's; the detail add-on is not loaded here)
+const pixelAt = () => {
+  window.pixelAt = (fig, point) => {
+    fig.drawNow();
+    const cv = document.querySelector('#g canvas[tabindex]'),
+      gl = cv.getContext(fig.renderer === 'webgl2' ? 'webgl2' : 'webgl'),
+      [x, y] = fig.project(point),
+      s = cv.width / cv.clientWidth,
+      px = new Uint8Array(4);
+    gl.readPixels(Math.round(x * s), Math.round(cv.height - y * s), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+  };
+};
+
+test('emit: a part lit by its own light; glow 0 returns it to its emit, glow raises it, hide switches it off', async ({
+  page,
+}) => {
+  await page.evaluate(pixelAt);
+  const r = await page.evaluate(async () => {
+    window.scene = {
+      env: 'night',
+      view: { yaw: 0, pitch: 10 },
+      parts: [
+        { id: 'a', material: 'paint', color: '#707070', at: [-1, 0, 0], shapes: [{ sphere: 0.5 }] },
+        { id: 'b', material: 'paint', color: '#707070', emit: 0.1, at: [1, 0, 0], shapes: [{ sphere: 0.5 }] },
+      ],
+    };
+    const fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    const at = (id) => window.pixelAt(fig, fig.parts.find((p) => p.id === id).center);
+    const out = { dark: at('a'), lit: at('b') };
+    fig.set({ glow: { b: 0 } });
+    out.zero = at('b');
+    fig.set({ glow: { b: 0.3 } });
+    out.raised = at('b');
+    fig.set({ hide: ['b'] });
+    out.hidden = at('b');
+    return out;
+  });
+  expect(r.lit).toBeGreaterThan(r.dark + 20);
+  expect(Math.abs(r.zero - r.lit)).toBeLessThanOrEqual(3);
+  expect(r.raised).toBeGreaterThan(r.lit + 3);
+  expect(Math.abs(r.hidden - r.lit)).toBeGreaterThan(20);
+});
+
+test('stats().missing names the detail add-on while its materials draw their fallbacks; a hull is refused by name', async ({
+  page,
+}) => {
+  const r = await page.evaluate(async () => {
+    window.scene = { parts: [{ id: 'g', material: 'gel', opacity: 0.6, shapes: [{ sphere: 0.5 }] }] };
+    const fig = mountIt();
+    await fig.ready;
+    const missing = fig.stats().missing;
+    window.scene = { parts: [{ id: 'm', material: 'metal', shapes: [{ sphere: 0.5 }] }] };
+    const plain = mountIt().stats().missing;
+    let refused = '';
+    try {
+      window.scene = {
+        parts: [
+          {
+            id: 'h',
+            shapes: [
+              {
+                hull: [
+                  [-1, 0, 0, 0],
+                  [0, 0.5, -0.5, 0.4],
+                  [1, 0, 0, 0],
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      mountIt();
+    } catch (e) {
+      refused = e.message;
+    }
+    return { missing, plain, refused };
+  });
+  expect(r.missing).toEqual(['detail']);
+  expect(r.plain).toEqual([]);
+  expect(r.refused).toMatch(/hull.*lk3d-detail\.min\.js/);
+});
+
+test('high contrast: gel is drawn opaque while the setting is on, and see-through again after', async ({ page }) => {
+  await page.evaluate(pixelAt);
+  const sample = () =>
+    page.evaluate(async () => {
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+      return window.pixelAt(window.fig, [0, 0, 0]);
+    });
+  await page.evaluate(async () => {
+    window.scene = {
+      view: { yaw: 0, pitch: 0 },
+      parts: [
+        { id: 'vo', material: 'gel', opacity: 0.6, color: '#d0d8e0', shapes: [{ box: [2, 2, 2] }] },
+        { id: 'nhan', material: 'paint', color: '#e02020', shapes: [{ box: [1.2, 1.2, 1.2] }] },
+      ],
+    };
+    window.fig = mountIt({ adaptive: false });
+    await window.fig.ready;
+  });
+  const before = await sample();
+  await page.emulateMedia({ contrast: 'more' });
+  const opaque = await sample();
+  await page.emulateMedia({ contrast: 'no-preference' });
+  const back = await sample();
+  expect(Math.abs(opaque - before)).toBeGreaterThan(5);
+  expect(Math.abs(back - before)).toBeLessThanOrEqual(2);
+});

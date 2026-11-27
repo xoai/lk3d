@@ -1982,3 +1982,80 @@ test('the global script leaves the glTF reader to the models add-on: a model sce
     '1',
   );
 });
+
+test('the detail add-on is given, not imported: without it a hull is refused by name and its materials fall back; a make registers shapes and materials', () => {
+  const G = require('../src/geometry.js');
+  const hull = {
+    parts: [
+      {
+        id: 'h',
+        shapes: [
+          {
+            hull: [
+              [-1, 0, 0, 0],
+              [0, 0.5, -0.5, 0.4],
+              [1, 0, 0, 0],
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const was = G.detailMakeGiven();
+  try {
+    G.useDetail(null);
+    assert.deepEqual(G.detailMissing(hull), ['hull']);
+    assert.throws(
+      () => LK3D.build(hull),
+      (e) => /hull/.test(e.message) && /lk3d-detail\.min\.js/.test(e.message) && e.addOn === 'detail',
+    );
+    const gel = LK3D.build(
+      {
+        parts: [
+          { id: 'g', material: 'gel', shapes: [{ sphere: 1 }] },
+          { id: 'c', material: 'clear', opacity: 0.4, shapes: [{ sphere: 1 }] },
+        ],
+      },
+      1,
+    ).parts;
+    assert.deepEqual(gel[0].metalRoughness, [...G.MATERIALS.membrane, 0].slice(0, 3), 'gel draws as membrane');
+    assert.equal(gel[0].alpha, 0.5, 'at opacity 0.5 when the part gives none');
+    assert.equal(gel[1].refract, 0.6, 'clear refracts 0.6 unless the part says');
+    assert.ok(G.usesDetail({ parts: [{ id: 'b', material: 'polished', shapes: [{ box: [1, 1, 1] }] }] }));
+    assert.ok(G.usesDetail({ env: 'bright', parts: [] }));
+    assert.ok(!G.usesDetail({ parts: [{ id: 'b', material: 'metal', shapes: [{ box: [1, 1, 1] }] }] }));
+    // a stub add-on: its make is given the core's builders; its shapes are built as the core's are
+    let given = null;
+    G.useDetail((builders) => {
+      given = builders;
+      return {
+        shapes: { hull: (rows, shape, o) => builders.sphere(0.5, o) },
+        materials: { gel: [0, 0.3, 0.6] },
+      };
+    });
+    assert.ok(given && given.Mesh && given.M && given.sphere, "make gets the core's builders");
+    assert.equal(G.detailMissing(hull), null);
+    assert.ok(LK3D.build(hull, 1).parts[0].triangleCount > 0, 'the stub builds the hull');
+    assert.deepEqual(
+      LK3D.build({ parts: [{ id: 'g', material: 'gel', shapes: [{ sphere: 1 }] }] }, 1).parts[0].metalRoughness,
+      [0, 0.3, 0.6],
+    );
+  } finally {
+    G.useDetail(was); // (the add-on the ES module gave, if any)
+  }
+});
+
+test('emit: a part lit by its own light from the start, in its glow colour', () => {
+  const p = LK3D.build(
+    {
+      parts: [
+        { id: 'e', emit: 2, glow: '#ff0000', shapes: [{ sphere: 1 }] },
+        { id: 'n', shapes: [{ sphere: 1 }] },
+      ],
+    },
+    1,
+  ).parts;
+  assert.deepEqual(p[0].emission, [2, 0, 0]);
+  assert.equal(p[0].emit, 2);
+  assert.deepEqual(p[1].emission, [0, 0, 0]);
+});

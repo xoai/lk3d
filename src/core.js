@@ -38,7 +38,17 @@ import { makeDescribe } from './figure/describe.js';
 import { encodeState, decodeState } from './statecodec.js';
 import { makeSteps } from './figure/steps.js';
 import { M, D2R } from './math.js';
-import { buildFitting, useModels, modelsMissing, modelsError } from './geometry.js';
+import {
+  buildFitting,
+  useModels,
+  modelsMissing,
+  modelsError,
+  useDetail,
+  detailMissing,
+  detailError,
+  usesDetail,
+  detailGiven,
+} from './geometry.js';
 import { guard } from './guard.js';
 import { css } from './stylesheet.js';
 import { controls } from './controls.js';
@@ -48,7 +58,8 @@ import en from './locales/en.js';
 import { defineElement, retry } from './element.js';
 import { serveAO } from './ao.js';
 
-let warned = false;
+let warned = false,
+  notedDetail = false; // (the console note for a page without the detail add-on: said once)
 
 // Draws a scene in `el` and returns the figure's API. Its parts, made in this order (the order its elements, listeners
 // and timers are made in): the WebGL context · where parts are (pose) · liquids and gases · the camera · the elements ·
@@ -69,6 +80,16 @@ function mount(el, spec, opts = {}) {
   // the add-on to load, before anything on the page is touched
   const missing = modelsMissing(spec);
   if (missing) throw modelsError(missing);
+  // a hull (a shape the detail add-on builds), likewise: refused by name without it; the add-on's materials, details,
+  // textures and env: 'bright' draw their fallbacks instead, said once on the page (stats().missing names it)
+  const lacking = detailMissing(spec);
+  if (lacking) throw detailError(lacking);
+  if (!detailGiven() && usesDetail(spec) && !notedDetail) {
+    notedDetail = true;
+    console.info(
+      'lk3d: this scene uses what dist/lk3d-detail.min.js draws: without it, each draws its plainer fallback',
+    );
+  }
   // a scene with sequences needs the story add-on (dist/lk3d-story.min.js), which expands each into a motion: refused,
   // naming it, without it (an element is drawn once it joins)
   const story = LK3D.story;
@@ -235,6 +256,7 @@ LK3D.use = (/** @type {string} */ name, /** @type {any} */ api, /** @type {strin
   const missing = needs.filter((need) => !LK3D.hostNames.includes(need));
   if (missing.length) throw new Error(`lk3d-${name} needs the host's ${missing.join(', ')}: load lk3d 0.8.0 or later`);
   LK3D[name] = api;
+  if (name === 'detail') useDetail(api); // (its make(builders): what it adds to the geometry and the looks)
   retry(name);
 };
 if (typeof window !== 'undefined') window.LK3D = LK3D;

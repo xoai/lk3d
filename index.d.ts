@@ -647,7 +647,9 @@ export interface Figure {
   /** a point of the scene (or of a part, as placed now) on the stage, in CSS pixels; null behind the eye */
   project(p: Vec3, id?: string): [number, number] | null;
   readonly refreshMs: number;
-  stats(): Record<string, unknown>;
+  /** what it costs here (setup, trees, crease shading, the resolution it settled on), and `missing`: the add-ons the scene
+   * uses that the page did not load (['detail'] while the detail add-on's fallbacks are drawn) */
+  stats(): Record<string, unknown> & { missing: string[] };
   destroy(): void;
 }
 

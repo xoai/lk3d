@@ -45,7 +45,13 @@ export function openGL(c) {
     () => {
       const built = c.built_,
         small = c.smallScreen_;
-      const rendererOptions = { shadowSize: small ? 1024 : 2048, env: c.spec_.env, small, onTexture: () => c.kick_() };
+      const rendererOptions = {
+        shadowSize: small ? 1024 : 2048,
+        env: c.spec_.env,
+        exposure: c.spec_.exposure ?? 1, // (the core's: with or without the detail add-on)
+        small,
+        onTexture: () => c.kick_(),
+      };
       // (until it has a context: draws nothing, and the work done for later waits for it)
       c.renderer_ = { kind: '', draw: () => false, setAO() {}, dispose() {} };
       c.drawCanvas_ = canvas;

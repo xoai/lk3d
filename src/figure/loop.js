@@ -11,9 +11,13 @@ import * as changed from '../changed.js';
 import LK3D from '../namespace.js';
 import { fadeOf } from '../motion.js';
 
+// materials drawn see-through, made opaque under high contrast (and their fallbacks, which keep the name)
+const SEE_THROUGH = new Set(['gel', 'clear']);
+
 // ---- drawing, only when something changed. Resolution drops while frames come late and comes back once they are on
 // time again. "Late" is measured against this screen's own refresh, measured at start: browsers may run animation at
 // 30 Hz (Chrome on iOS does, measured), and there a 33 ms frame is on time, not slow.
+
 /** @param {import('./context').Ctx} c @returns {() => void} what watches the figure's size and visibility, started last */
 export function makeLoop(c) {
   // the order parts are drawn in: parts that share a mesh one after another (the GPU then binds it once for them)
@@ -220,13 +224,15 @@ export function makeLoop(c) {
         if (changed.end()) part.matrix = c.modelMatrix_(part);
         // (a fade track's alpha multiplies the part's own: below 0.05 it counts as hidden everywhere)
         part.fade = part.fades ? fadeOf(part.tracks, c.state_.motion) : 1;
-        part.drawAlpha = part.hidden ? 0 : (c.state_.xray && part.xray ? 0.18 : part.alpha) * part.fade;
+        // (under high contrast, prefers-contrast: more or forced-colors, gel and clear are opaque, with their outline)
+        part.drawAlpha = part.hidden
+          ? 0
+          : (c.state_.xray && part.xray ? 0.18 : c.contrast_ && SEE_THROUGH.has(part.material) ? 1 : part.alpha) *
+            part.fade;
         // the pen look's colour: all of it for an accent part, a glowing one or the one chosen, a soft wash otherwise
         // (grey machine parts stay nearly white; coloured ones, an organelle or a layer, still read as their colour)
-        part.tint =
-          part.accent || part.id === c.state_.selected || part.emission[0] + part.emission[1] + part.emission[2] > 0.01
-            ? 1
-            : 0.4;
+        // (lit by the page's glow, that is: a part's own emit keeps its wash, R2)
+        part.tint = part.accent || part.id === c.state_.selected || part.glowLevel > 0.01 ? 1 : 0.4;
       }
       const flows = c.flows_.filter((flow) => flow.visible && flow.amount > 0);
       // the page's additions placed again when the look turns dark or light (a surface's tones: its ramp's stops differ)

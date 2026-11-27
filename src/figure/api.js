@@ -3,7 +3,7 @@
 // handles, motions, liquids and gases, exporting, and destroying it. Owns api_; reads the state and calls the
 // functions of every other part of the figure.
 import { D2R, M, mulv, len } from '../math.js';
-import { flatten } from '../geometry.js';
+import { flatten, detailGiven, usesDetail } from '../geometry.js';
 import * as HD from '../handles.js';
 import * as FX from '../fluids.js';
 import { holding } from './backend.js';
@@ -54,7 +54,11 @@ export function makeApi(c) {
     if (changes.glow)
       for (const [id, strength] of Object.entries(changes.glow)) {
         const part = c.part_(id);
-        if (part) part.emission = mulv(part.glowColor, strength);
+        // (emission is the larger of its emit and the page's glow: glow 0 returns it to its emit, never to dark)
+        if (part) {
+          part.glowLevel = Math.max(0, +strength || 0);
+          part.emission = mulv(part.glowColor, Math.max(part.emit || 0, part.glowLevel));
+        }
       }
     if (changes.joints) {
       c.state_.joints = { ...changes.joints }; // (each call says all the page sets: a joint not named follows its drive)
@@ -426,6 +430,8 @@ export function makeApi(c) {
         shadows: renderer.shadows,
         parallelCompile: !!renderer.parallel,
         triangles: Math.round(c.built_.parts.reduce((sum, part) => sum + part.triangleCount, 0)),
+        // what the scene uses that this page did not load: ['detail'] while it draws the detail add-on's fallbacks
+        missing: !detailGiven() && usesDetail(c.spec_) ? ['detail'] : [],
         scale: c.resolution_,
         dpr: c.dpr_,
         gpu,

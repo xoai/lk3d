@@ -4,6 +4,7 @@
 // lookNow_; reads state_, spec_, stage_ and LK3D.themes, and calls kick_ (the reader's dark mode changed).
 import { norm, rgb } from '../math.js';
 import LK3D from '../namespace.js';
+import { ENV_FALLBACK } from '../renderer-gl.js';
 
 // the sun: one light for every look, for shading and for shadows alike, fixed in the scene (it stays where it is as the
 // reader turns the model, as a real one would): high, from the right and in front of the usual first view, so it also
@@ -114,6 +115,18 @@ export function makeLook(c) {
   };
   darkQuery.addEventListener('change', onScheme);
   c.cleanups_.push(() => darkQuery.removeEventListener('change', onScheme));
+  // high contrast (prefers-contrast: more, or forced colours): gel and clear drawn opaque (loop.js), redrawn when it
+  // changes while the figure shows
+  const contrastQueries = ['(prefers-contrast: more)', '(forced-colors: active)'].map((q) => matchMedia(q)),
+    onContrast = () => {
+      c.contrast_ = contrastQueries.some((q) => q.matches);
+      c.kick_();
+    };
+  c.contrast_ = contrastQueries.some((q) => q.matches);
+  for (const q of contrastQueries) {
+    q.addEventListener('change', onContrast);
+    c.cleanups_.push(() => q.removeEventListener('change', onContrast));
+  }
   c.lookNow_ = () => {
     const style = LOOKS[c.state_.style] ? c.state_.style : 'pen',
       base = LOOKS[style],
@@ -150,7 +163,7 @@ export function makeLook(c) {
         ? 'transparent'
         : theme
           ? theme.bg
-          : (style === 'studio' && c.spec_.env && BGS[c.spec_.env]) || base.bg;
+          : (style === 'studio' && c.spec_.env && (BGS[c.spec_.env] || BGS[ENV_FALLBACK[c.spec_.env]])) || base.bg;
       c.stage_.dataset.look = style;
       if (theme) c.stage_.dataset.theme = themeName;
       else delete c.stage_.dataset.theme;

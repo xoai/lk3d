@@ -3,6 +3,26 @@
 lk3d follows [semantic versioning](https://semver.org): before 1.0, a minor version (0.x.0) may change the scene
 format or the API, and says how to move.
 
+## Unreleased
+
+**Realism** (lk3d 0.9.0, in progress): new materials, surface detail, a brighter studio and open-data models, in a
+new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
+
+- **The scene format names realism's fields.** `brushed-metal`, `polished`, `coated`, `gel` and `clear`; a part's
+  `emit`, `subsurface`, `coat` and `axis`; `refract` on `clear` and `gel` too; the `hull` shape with its `window`;
+  `seams`, `bevel`, `shade` and `texture` on a shape; the scene's `textures` (WebP, at most 512 px a side and 64 KB),
+  `exposure` and `env: 'bright'`; `modified` on a model. Without the detail add-on each new material draws its
+  fallback (metal, metal, paint, a membrane at opacity 0.5, glass), `env: 'bright'` draws `studio`, and a `hull` is
+  refused, naming the add-on; `stats().missing` says `['detail']`, and the console says so once.
+- **`emit`: light a part gives all the time**, in its glow colour. `set({ glow })` raises a part above its emit, never
+  below it: `glow: { id: 0 }` returns it to its emit. To switch an emit part off, hide it. In the pen look an emit part
+  keeps its wash, with a halo only on a dark page.
+- **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
+- **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
+  their outline; a change of the setting redraws the figure.
+- **The core's budget: 73.7 KB**, from 72.9: the second measured step of the user's decision of 2026-11-23 (at most
+  74.5 KB over 0.8.0 and 0.9.0), to the code's measured need (75,386 bytes).
+
 ## 0.8.0 (26 November 2026)
 
 **Sequences and the tour**, in a new add-on, `dist/lk3d-story.min.js`: a model taken apart or built part by part, the

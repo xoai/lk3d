@@ -217,6 +217,8 @@ export function makeAdditions(c) {
     refract: 0,
     alpha: 1,
     drawAlpha: 1,
+    emit: 0,
+    glowLevel: 0,
     emission: [0, 0, 0],
     glowColor: rgb(glow || color),
     explode: [0, 0, 0],
@@ -286,7 +288,8 @@ export function makeAdditions(c) {
         c.kick_();
       },
       glow(strength) {
-        part.emission = mulv(part.glowColor, strength);
+        part.glowLevel = Math.max(0, +strength || 0);
+        part.emission = mulv(part.glowColor, part.glowLevel);
         c.kick_();
       },
       remove: () => drop(c.additions_, lines, batch),

@@ -1099,7 +1099,7 @@ function glRenderer(gl, scene, options = {}) {
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, env.texture);
         gl.uniform1i(lookUniforms.uEnv, 1);
         gl.uniform1f(lookUniforms.uEnvMax, ENV_LEVELS - 1);
-        gl.uniform1f(lookUniforms.uExposure, 1.0);
+        gl.uniform1f(lookUniforms.uExposure, options.exposure ?? 1);
         // each sampler on its own unit, even unused (one left on unit 0 would meet the shadow map's depth texture)
         gl.uniform1i(lookUniforms.uBack, 3);
         gl.uniform1i(lookUniforms.uBase, 4);
@@ -1482,12 +1482,13 @@ function glRenderer(gl, scene, options = {}) {
         gl.disable(gl.BLEND);
         gl.enable(gl.DEPTH_TEST);
       }
-      // 7. glow around glowing parts (WebGL 2)
-      const glowing =
-        hifi &&
-        frame.parts.some(
-          (part) => part.drawAlpha > 0.01 && part.emission[0] + part.emission[1] + part.emission[2] > 0.01,
-        );
+      // 7. glow around glowing parts (WebGL 2); in the pen look on a light page only what the page lights glows (a part's
+      // own emit keeps its wash there, with no halo)
+      const glows = (part) =>
+        part.drawAlpha > 0.01 &&
+        part.emission[0] + part.emission[1] + part.emission[2] > 0.01 &&
+        (frame.look.kind !== 2 || frame.look.dark || !(part.glowLevel <= 0.01));
+      const glowing = hifi && frame.parts.some(glows);
       if (
         glowing &&
         (glowPrograms(), [programs.glow, programs.blur, programs.add].every((prog) => ready(prog, true)))
@@ -1505,11 +1506,7 @@ function glRenderer(gl, scene, options = {}) {
         // what glows, and what hides it: opaque parts only (glass and an x-rayed casing let the glow through)
         each(
           glowProgram,
-          frame.parts.filter(
-            (part) =>
-              part.drawAlpha >= 0.99 ||
-              (part.drawAlpha > 0.01 && part.emission[0] + part.emission[1] + part.emission[2] > 0.01),
-          ),
+          frame.parts.filter((part) => (part.drawAlpha >= 0.99 && !(part.emit > 0 && !glows(part))) || glows(part)),
         );
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);

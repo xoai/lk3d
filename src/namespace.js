@@ -1,7 +1,7 @@
 // @ts-check
 // The LK3D object: the page API's entry (index.js puts mount on it) and the settings every figure reads live, so a
 // page may change them at any time (defaults, locales, themes, reduce, and toGLB, set by the exporter).
-import { buildScene, flatten, useModels, modelsMissing, modelsError } from './geometry.js';
+import { buildScene, flatten, useModels, modelsMissing, modelsError, detailMissing, detailError } from './geometry.js';
 import { M } from './math.js';
 import { clock, refreshFrom } from './clock.js';
 import { safeHTML } from './figure/dom.js';
@@ -27,6 +27,8 @@ const LK3D = {
   build(spec, quality = 1, maxTriangles) {
     const missing = modelsMissing(spec);
     if (missing) throw modelsError(missing);
+    const lacking = detailMissing(spec);
+    if (lacking) throw detailError(lacking);
     const built = buildScene(spec, quality, maxTriangles);
     for (const part of built.parts)
       Object.defineProperty(part, 'g', {

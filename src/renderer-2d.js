@@ -161,7 +161,12 @@ function canvasRenderer(canvas, scene) {
                   )
                 : baseColor;
               const rgb = ownColor.map((channel, i) =>
-                Math.round(Math.min(1, channel * brightness + part.emission[i] * 0.3 + (highlighted ? 0.12 : 0)) * 255),
+                Math.round(
+                  Math.min(
+                    1,
+                    channel * brightness + part.glowColor[i] * part.glowLevel * 0.3 + (highlighted ? 0.12 : 0),
+                  ) * 255,
+                ),
               );
               triangles.push([
                 screenPoints[3 * a],

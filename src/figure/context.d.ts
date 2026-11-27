@@ -358,6 +358,8 @@ export interface Ctx {
   travel_(X: any, key: string, speed: number, t: number, dt: number, wrap?: number): boolean;
 
   // ---- look.js
+  /** high contrast is on (prefers-contrast: more, or forced colours): gel and clear drawn opaque */
+  contrast_: boolean;
   look_: any;
   lookKey_: string;
   lookNow_(): any;

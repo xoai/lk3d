@@ -7,7 +7,7 @@
 //   node src/measure.js < {"scene": …, "measures": …}     one JSON line, the same; exit code 1 if there are problems
 // Kinds: size (one part's extent along an axis; half: a radius), distance (two points; along: x, y or z, projected on
 // that axis of the scene), gap (the nearest distance between two parts' surfaces), angle (at the middle of three points,
-// in degrees), count (pieces drawn, or {parts: […]}), read (a number in the scene's data, by its path), sum (other measures added, "-id" subtracting one). A point is "id" (the
+// in degrees), count (pieces drawn, or {parts: […]}), atoms (a part's atoms as its structure's file counts them), read (a number in the scene's data, by its path), sum (other measures added, "-id" subtracting one). A point is "id" (the
 // centre of a part's box), "id.label", "id.atom[k]" or "id.shapes[j].atom[k]" (from 0), or [x, y, z]. At rest (the pose
 // lk3d check tests: motions at their start, joints solved) or at a guided step (step: its id or its number from 1).
 // Error: how far a value may be from the shapes the scene describes. A mesh only approaches a round surface, so what is
@@ -286,6 +286,27 @@ export function measure(scene, measures) {
       return sum + found.reduce((n, i) => n + shapesFor(i).reduce((m, each) => m + each.matrices.length, 0), 0);
     }, 0);
   };
+  // atoms: how many atoms the structure a part is drawn from holds for it, as its file's header says (lk3d atoms writes
+  // them into the model: asset.extras.lk3d.groups, by node), never what the screen happens to show
+  const atomsOf = (/** @type {string} */ id) => {
+    const part = (scene.parts || []).find((p) => p && p.id === id);
+    if (!part) refuse(`atoms: no part ${id}`);
+    let total = 0,
+      found = false;
+    for (const shape of part.shapes || []) {
+      const model = shape && shape.model != null && (scene.models || {})[shape.model];
+      if (!model || typeof model.data !== 'string') continue;
+      const head = Uint8Array.from(atob(model.data), (c) => c.charCodeAt(0)),
+        length = new DataView(head.buffer).getUint32(12, true),
+        json = JSON.parse(new TextDecoder().decode(head.subarray(20, 20 + length))),
+        groups = json.asset && json.asset.extras && json.asset.extras.lk3d && json.asset.extras.lk3d.groups;
+      if (!groups) continue;
+      found = true;
+      total += shape.node != null ? groups[shape.node] || 0 : Object.values(groups).reduce((s, n) => s + n, 0);
+    }
+    if (!found) refuse(`atoms: ${id} is drawn from no structure with counted atoms (lk3d atoms writes them)`);
+    return total;
+  };
   // each measure, once (a sum asks for others; a loop of sums is refused)
   const kinds = Object.create(null),
     doing = new Set();
@@ -331,6 +352,7 @@ export function measure(scene, measures) {
       kind = 'angle';
     } else if ('count' in spec) [value, e, kind] = [count(spec.count), 0, 'count'];
     else if ('read' in spec) [value, e, kind] = [read(spec.read), 0, 'number'];
+    else if ('atoms' in spec) [value, e, kind] = [atomsOf(spec.atoms), 0, 'count'];
     else if ('sum' in spec) {
       if (!Array.isArray(spec.sum) || !spec.sum.length) refuse('sum: a list of measures ("-id" subtracts one)');
       value = 0;

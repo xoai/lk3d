@@ -21,6 +21,8 @@ export type Measure =
   | ({ angle: [Point, Point, Point] } & Pose)
   /** pieces drawn (each shape times its repeat, a scatter's copies), over the parts named; or the parts themselves */
   | { count: string | string[] | { parts: string[] } }
+  /** how many atoms the structure a part is drawn from holds for it, as lk3d atoms counted them (its header) */
+  | { atoms: string }
   /** a number in the scene's data, by its path (["mars", "shapes", 0, "orbit", "a"]) */
   | { read: (string | number)[] }
   /** other measures added; "-id" subtracts one */

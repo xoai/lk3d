@@ -95,6 +95,25 @@ it is decoded (off the main thread, as a model's maps are; `fig.ready` waits for
 before then or when the picture cannot be read, shows the part's `color`, which such a part must have (`lk3d check`,
 L1).
 
+## Structures from the PDB: `lk3d atoms` (lk3d 0.9.0)
+
+```
+npx lk3d atoms 6J5I.cif --groups groups.json --as surface --up gamma:alpha --scale 0.1
+```
+
+reads an mmCIF file (or a PDB-format one) and writes, beside it unless `--out` says, either a **surface** (`.glb`: one
+closed mesh a group, the isosurface of a Gaussian density over its heavy atoms on a 2 Å grid, unsimplified: lessonkit's
+`./lk model add` simplifies it) or **atoms** or **residue beads** (`--as atoms|residues`: an `.lka` block; a bead sits at
+a residue's C-alpha, or a nucleotide's P, else its C4′). `groups.json` maps each part to chains and residue ranges
+(`{"gamma-truc": ["G:1-48", "G:209-272"], "alpha-1": ["A"]}`); an atom in no group, a group that matches no atom, and
+more than 32 groups are refused. Hydrogens, waters and lone ions are dropped; a residue stored as HETATM in a polymer
+chain (a modified residue) is kept, and ligands are kept and listed. It prints each group's atoms, and the deposited
+(in the file) and kept counts. `--up A:B` turns the axis from group A's centre to group B's onto +y; `--scale 0.1` turns
+Å into nm. A computed model (ModelCIF, an AlphaFold DB entry) is refused without `--license` (AlphaFold DB's models
+are CC BY 4.0, not CC0). The surface's header (`asset.extras.lk3d`) keeps the counts, and `measure` reads them:
+`{atoms: PART}` is how many atoms the structure holds for that part, never what the screen shows. wwPDB's data files are
+CC0 1.0: credit the entry, its authors, RCSB PDB and the primary citation, as `source: dataset`.
+
 ## Where a model comes from
 
 `source` says how faithful it is: `scan` (a scan of a real specimen), `dataset` (a scientific dataset), `artist` (an

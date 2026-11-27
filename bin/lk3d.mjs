@@ -38,7 +38,20 @@ import { patchPlace } from '../src/place.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the words on the command line: flags (--name, or --name value) anywhere, the rest in order (the command, the file)
-const VALUED = new Set(['looks', 'poses', 'theme', 'width', 'out', 'motion', 'to']),
+const VALUED = new Set([
+    'looks',
+    'poses',
+    'theme',
+    'width',
+    'out',
+    'motion',
+    'to',
+    'groups',
+    'as',
+    'up',
+    'scale',
+    'license',
+  ]),
   flags = {},
   words = [];
 for (const args = process.argv.slice(2); args.length;) {
@@ -58,6 +71,7 @@ const LOOKS = ['pen', 'studio', 'ink'],
   POSES = ['rest', 'apart', 'cut', 'steps', 'sequences'];
 const USAGE = `usage: lk3d check scene.json [--json]
        lk3d place scene.json
+       lk3d atoms FILE.cif --groups groups.json [--as surface|atoms|residues] [--up A:B] [--scale 0.1] [--license L] [--out FILE]
        lk3d skill install [--to claude|codex|PATH] | lk3d skill pack [--out DIR]
        lk3d export scene.json [out.glb] [--animate] [--motion id=value,…]
        lk3d render scene.json [--looks pen,ink,studio] [--poses rest,apart,cut,steps] [--theme NAME] [--ortho] [--width 640] [--out DIR] [--sheet] [--names] [--core-only]`;
@@ -82,6 +96,34 @@ const GENERATED = {
   'cell-tour-bilayer.json': 'examples/cell-tour.mjs',
   'armillary.json': 'examples/armillary.mjs',
 };
+// lk3d atoms FILE.cif|.pdb --groups groups.json [--as surface|atoms|residues] [--up A:B] [--scale 0.1] [--license L]
+// [--out FILE]: a structure from the PDB as a surface (.glb, one mesh a group) or atoms or residue beads (.lka), beside
+// the file unless --out says; it prints the groups, the deposited and kept counts, the ligands kept and where it wrote
+async function atoms(file) {
+  const { readStructure, prepare } = await import('../src/atoms-read.js');
+  const prepareFile = (/** @type {string} */ f, groups, options) =>
+    prepare(readStructure(fs.readFileSync(f, 'utf8'), path.basename(f)), groups, options);
+  if (!flags.groups) return fail('lk3d atoms: give --groups FILE.json ({"part": ["A", "B:1-48"], …})');
+  const groups = JSON.parse(fs.readFileSync(String(flags.groups), 'utf8')),
+    as = String(flags.as || 'surface'),
+    result = prepareFile(file, groups, {
+      as,
+      up: flags.up ? String(flags.up) : undefined,
+      scale: flags.scale ? Number(flags.scale) : 1,
+      license: flags.license ? String(flags.license) : undefined,
+    }),
+    out = flags.out ? String(flags.out) : file.replace(/\.(cif|pdb|ent)$/i, '') + '.' + result.kind;
+  fs.writeFileSync(out, result.bytes);
+  const r = result.report;
+  for (const [id, count] of Object.entries(r.groups)) console.log(`group ${id}: ${count} atoms`);
+  console.log(
+    `atoms: ${r.deposited} deposited (in the file, model 1), ${r.kept} kept (no hydrogens, waters or lone ions)`,
+  );
+  if (r.ligands.length) console.log(`ligands kept: ${r.ligands.join(', ')}`);
+  if (result.kind === 'lka') console.log(`${as}: ${r.records} records, read back within ${r.worst.toExponential(2)}`);
+  console.log(`wrote ${out}`);
+}
+
 function place(scenePath) {
   const script = GENERATED[path.basename(scenePath)];
   if (script && path.resolve(path.dirname(scenePath)) === path.join(ROOT, 'examples/scenes'))
@@ -628,6 +670,7 @@ try {
   else if (command === 'render' && file) await render(file);
   else if (command === 'export' && file) exportGLB(file, words[2]);
   else if (command === 'place' && file) place(file);
+  else if (command === 'atoms' && file) await atoms(file);
   else if (command === 'skill') skill(file);
   else if (!command || command === 'help' || flags.help) console.log(USAGE);
   else {

@@ -45,6 +45,11 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   frame (`texture: { name, project: plane | cylinder | box, axis, scale, strength }`), drawn by the studio look once
   decoded off the main thread (`fig.ready` waits for them); every other look, and a picture that cannot be read, show
   the part's `color`. `lk3d check` refuses a texture on a part with no `color` (L1).
+- **`lk3d atoms`**: a structure from the PDB (mmCIF or PDB format) grouped into a scene's parts by chain and
+  residue range, as a surface (`.glb`, one mesh a group) or atoms or residue beads (`.lka`, 8 bytes an atom, read back
+  within half a 16-bit step); hydrogens, waters and lone ions dropped, modified residues kept, ligands listed, both
+  counts printed, `--up` and `--scale` to place it, computed models refused without their licence. `measure` gains
+  `{atoms: PART}`, the count the structure's header holds. Tools only: nothing of it is in `dist/`.
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.

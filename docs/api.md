@@ -9,6 +9,9 @@
 <script src="https://unpkg.com/lk3d@0.8.0/dist/lk3d-live.min.js"></script>;
 // a page whose scene has sequences, or that plays the steps by themselves (fig.tour), loads the story add-on after it
 <script src="https://unpkg.com/lk3d@0.8.0/dist/lk3d-story.min.js"></script>;
+// a page whose scene uses a new material, a hull, seams, a bevel, a shade, a texture or env: 'bright' loads the detail
+// add-on after it (lk3d 0.9.0; without it each draws a plainer fallback, and a hull is refused)
+<script src="dist/lk3d-detail.min.js"></script>;
 // or a module
 import LK3D, { mount, build, defaults, locales } from 'lk3d';
 ```
@@ -451,3 +454,15 @@ A scene's `exposure` (0.5 to 2, 1 by default) makes the studio look's picture br
 detail add-on. Under the reader's high-contrast settings (`prefers-contrast: more`, or forced colours), `gel` and `clear`
 parts are drawn opaque with their outline, in every look and in the 2D fallback; a change of the setting while the figure
 shows redraws it.
+
+## The detail and atoms add-ons
+
+`dist/lk3d-detail.min.js` draws what lk3d 0.9.0 adds for realism: the materials `brushed-metal`, `polished`,
+`coated`, `gel` and `clear`; `subsurface`; the `hull` shape; `seams`, `bevel`, `shade` and `texture` on a shape; and
+`env: 'bright'` with the studio's brighter light. Load it after `dist/lk3d.min.js`. It joins through `LK3D.use`
+(`LK3D.detail`), and a figure mounted before it came is compiled again and redrawn with it. Without it a scene still
+draws: each new material as its fallback (metal, metal, paint, a membrane at opacity 0.5, glass), with no seams or
+textures, a bevel as a sharp edge and `env: 'bright'` as `studio`; a `hull` is refused, naming the add-on (an
+`Error` whose `addOn` is `'detail'`, as an element waits for it); `stats().missing` says `['detail']`. `exposure`,
+`emit` and high contrast are the core's, with or without it. `dist/lk3d-atoms.min.js` is the atoms add-on, empty until
+its measurement on a phone's GPU allows it. The ES module (`import LK3D from 'lk3d'`) and the tools carry both.

@@ -75,24 +75,16 @@ function detailError(names) {
 }
 /** whether a scene uses anything the detail add-on draws (a material, a shape's detail, a texture, env: 'bright') */
 function usesDetail(spec) {
-  if (!spec || typeof spec !== 'object') return false;
-  if (
+  // (a scene the guard has passed: mount and stats() ask, after it)
+  return (
     spec.env === 'bright' ||
-    (spec.textures && typeof spec.textures === 'object' && Object.keys(spec.textures).length)
-  )
-    return true;
-  return (Array.isArray(spec.parts) ? spec.parts : []).some(
-    (part) =>
-      part &&
-      typeof part === 'object' &&
-      ((typeof part.material === 'string' && part.material in MATERIAL_FALLBACK) ||
+    !!spec.textures ||
+    spec.parts.some(
+      (part) =>
+        MATERIAL_FALLBACK[part.material] ||
         part.subsurface ||
-        (Array.isArray(part.shapes) ? part.shapes : []).some(
-          (shape) =>
-            shape &&
-            typeof shape === 'object' &&
-            (shape.seams || shape.bevel || shape.shade || shape.texture || ADDON_SHAPES.some((k) => k in shape)),
-        )),
+        (part.shapes || []).some((shape) => shape.seams || shape.bevel || shape.shade || shape.texture || shape.hull),
+    )
   );
 }
 
@@ -181,6 +173,10 @@ class Mesh {
     const base = this.count,
       positions = mesh.positions,
       normals = mesh.normals;
+    // (edges a shape marks to be drawn whatever their angle: a bevel's middle row; vertex pairs)
+    const marks = /** @type {any} */ (mesh).marks;
+    const self = /** @type {any} */ (this);
+    if (marks) (self.marks ||= []).push(...marks.map((/** @type {number} */ k) => k + base));
     const c0 = m[5] * m[10] - m[6] * m[9],
       c1 = m[6] * m[8] - m[4] * m[10],
       c2 = m[4] * m[9] - m[5] * m[8]; // c1 × c2
@@ -775,6 +771,14 @@ function edgesOf(mesh, angle = 40, soft = []) {
         entry[3] = add(entry[3], unit);
       }
     }
+  }
+  // (the marked edges: drawn as a sharp corner was, a bevel's middle line, R3)
+  const marks = /** @type {any} */ (mesh).marks || [];
+  for (let k = 0; k < marks.length; k += 2) {
+    const a = firstAt[marks[k]],
+      b = firstAt[marks[k + 1]],
+      entry = seen.get(a < b ? a * 4294967296 + b : b * 4294967296 + a);
+    if (entry) entry[2] = true;
   }
   for (const [key, entry] of seen)
     if (entry[1] !== 2 || entry[2]) {

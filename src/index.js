@@ -3,6 +3,7 @@
 // dist/lk3d.min.js, is built from script.js and leaves the reader to dist/lk3d-models.min.js, which only a page that
 // shows a model loads.
 import './models.js';
+import './detailed.js'; // (the detail add-on built in, as models are)
 import LK3D from './core.js';
 import { surface, arrows } from './live.js';
 import { card } from './card.js';

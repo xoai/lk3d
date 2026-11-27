@@ -19,11 +19,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)),
 // glTF reader (dist/lk3d-models.min.js), for a page that shows a model; the glTF exporter (dist/lk3d-export.min.js),
 // for a page that exports; and surfaces, arrows and the card over the stage (dist/lk3d-live.min.js), for a page that
 // draws them or shows the card; and sequences and the tour (dist/lk3d-story.min.js), for a page whose scene has
-// sequences or that runs a tour. The module bundle has them all (src/export.js, src/index.js), so a page importing
-// lk3d loses nothing.
+// sequences or that runs a tour; and the detail add-on (dist/lk3d-detail.min.js: new materials, surface detail, the hull
+// and the brighter studio) and the atoms add-on (dist/lk3d-atoms.min.js, gated), each given to the core through
+// LK3D.use. The module bundle has them all (src/export.js, src/index.js), so a page importing lk3d loses nothing.
 export const MODELS_ENTRY = path.join(HERE, 'src/models-script.js'),
   LIVE_ENTRY = path.join(HERE, 'src/live-script.js'),
-  STORY_ENTRY = path.join(HERE, 'src/story-script.js');
+  STORY_ENTRY = path.join(HERE, 'src/story-script.js'),
+  DETAIL_ENTRY = path.join(HERE, 'src/detail-script.js'),
+  ATOMS_ENTRY = path.join(HERE, 'src/atoms-script.js');
 const EXPORTER = path.join(HERE, 'src/export-script.js'),
   MODULE = path.join(HERE, 'src/export.js');
 // lk3d's promise is to stay small: the global script, gzipped, may not grow past this. It was 57 KB until November
@@ -31,13 +34,17 @@ const EXPORTER = path.join(HERE, 'src/export-script.js'),
 // page drags, turned parts, colour ramps and plane handles; see the CHANGELOG), then 70.9 and 71.1, 71.3, 71.5, 71.7, 71.9, 72.3, 72.5, 72.6, 72.7 for 0.8.0 (the add-on host, the
 // scene format: measured steps, each to the code's need, to at most 74.5 decided by the user on 2026-11-23), 72.9 after
 // the review of sequences, then 73.7 for 0.9.0 (the detail add-on's registry, emit, exposure, high contrast: the second
-// step, to its measured need) and 74.3 (its shader slots, per-draw hooks, late add-on); it is frozen at 74.3: a raise needs a written decision in the CHANGELOG. The add-ons have
+// step, to its measured need), 74.3 (its shader slots, per-draw hooks, late add-on) and 74.5 (credits for textures
+// and atom blocks, bevel marks), the ceiling; it is frozen at 74.5: a raise needs a written decision in the CHANGELOG. The add-ons have
 // budgets of their own.
-export const BUDGET_KB = 74.3;
+export const BUDGET_KB = 74.5;
 export const MODELS_BUDGET_KB = 5,
   EXPORT_BUDGET_KB = 3.1,
   LIVE_BUDGET_KB = 4,
-  STORY_BUDGET_KB = 5;
+  STORY_BUDGET_KB = 5,
+  // (realism's add-ons, each raised to its measured need as its code comes, to at most 9 and 6 KB: lk3d-realism.md R8)
+  DETAIL_BUDGET_KB = 0.3,
+  ATOMS_BUDGET_KB = 0.3;
 
 export const squeeze = (glsl) =>
   glsl
@@ -60,8 +67,9 @@ const glsl = {
         .replace(/`((?:[^`\\]|\\.)*)`/g, (m, g) => (g.includes('${') ? m : '`' + squeezeCSS(g) + '`')),
       loader: 'js',
     }));
-    // the shaders' template literals (not one with ${…}: the header's is code that writes #defines)
-    b.onLoad({ filter: /lk3d[\\/]src[\\/]shaders\.js$/ }, (a) => ({
+    // the shaders' template literals (not one with ${…}: the header's is code that writes #defines), the core's and the
+    // detail and atoms add-ons'
+    b.onLoad({ filter: /lk3d[\\/]src[\\/](shaders|detail|atoms)\.js$/ }, (a) => ({
       contents: fs
         .readFileSync(a.path, 'utf8')
         .replace(/`((?:[^`\\]|\\.)*)`/g, (m, g) => (g.includes('${') ? m : '`' + squeeze(g) + '`')),
@@ -128,7 +136,7 @@ const options = (format, entry) => ({
   target: 'es2020', // (Chrome and Edge 80, Firefox 74, Safari 13.1: README; `?.` and `??` kept as written)
   mangleProps: /_$/,
   mangleCache: contextNames(),
-  plugins: entry === MODELS_ENTRY || entry === STORY_ENTRY ? [glsl, coreMaths] : [glsl],
+  plugins: [MODELS_ENTRY, STORY_ENTRY, DETAIL_ENTRY, ATOMS_ENTRY].includes(entry) ? [glsl, coreMaths] : [glsl],
 });
 
 export async function bundle(format = 'iife', entry = ENTRY) {
@@ -143,13 +151,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     models = await bundle('iife', MODELS_ENTRY),
     exporter = await bundle('iife', EXPORTER),
     live = await bundle('iife', LIVE_ENTRY),
-    story = await bundle('iife', STORY_ENTRY);
+    story = await bundle('iife', STORY_ENTRY),
+    detail = await bundle('iife', DETAIL_ENTRY),
+    atoms = await bundle('iife', ATOMS_ENTRY);
   fs.writeFileSync(path.join(dist, 'lk3d.min.js'), iife);
   fs.writeFileSync(path.join(dist, 'lk3d.mjs'), esm);
   fs.writeFileSync(path.join(dist, 'lk3d-models.min.js'), models);
   fs.writeFileSync(path.join(dist, 'lk3d-export.min.js'), exporter);
   fs.writeFileSync(path.join(dist, 'lk3d-live.min.js'), live);
   fs.writeFileSync(path.join(dist, 'lk3d-story.min.js'), story);
+  fs.writeFileSync(path.join(dist, 'lk3d-detail.min.js'), detail);
+  fs.writeFileSync(path.join(dist, 'lk3d-atoms.min.js'), atoms);
   const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(1),
     bytes = (s) => zlib.gzipSync(s, { level: 9 }).length,
     gz = (s) => (bytes(s) / 1024).toFixed(1);
@@ -158,7 +170,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       `dist/lk3d-models.min.js ${kb(models)} KB (${gz(models)} KB gzipped), ` +
       `dist/lk3d-export.min.js ${kb(exporter)} KB (${gz(exporter)} KB gzipped), ` +
       `dist/lk3d-live.min.js ${kb(live)} KB (${gz(live)} KB gzipped), ` +
-      `dist/lk3d-story.min.js ${kb(story)} KB (${gz(story)} KB gzipped)`,
+      `dist/lk3d-story.min.js ${kb(story)} KB (${gz(story)} KB gzipped), ` +
+      `dist/lk3d-detail.min.js ${kb(detail)} KB (${gz(detail)} KB gzipped), ` +
+      `dist/lk3d-atoms.min.js ${kb(atoms)} KB (${gz(atoms)} KB gzipped)`,
   );
   // (compared exactly: a rounded 42.0 may be a few bytes over)
   if (process.argv.includes('--size'))
@@ -168,6 +182,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       ['lk3d-export.min.js', exporter, EXPORT_BUDGET_KB],
       ['lk3d-live.min.js', live, LIVE_BUDGET_KB],
       ['lk3d-story.min.js', story, STORY_BUDGET_KB],
+      ['lk3d-detail.min.js', detail, DETAIL_BUDGET_KB],
+      ['lk3d-atoms.min.js', atoms, ATOMS_BUDGET_KB],
     ])
       if (bytes(js) > budget * 1024) {
         console.error(`✗ dist/${file} is ${bytes(js)} B gzipped, over its budget of ${budget} KB`);

@@ -724,10 +724,7 @@ function glRenderer(gl, scene, options = {}) {
   const ENV_SIZE = 64,
     ENV_LEVELS = 6,
     envOf = () =>
-      ENVS[options.env] ||
-      (detailGiven() && detailGiven().env && detailGiven().env[options.env]) ||
-      ENVS[ENV_FALLBACK[options.env]] ||
-      ENVS.studio;
+      ENVS[options.env] || (detailGiven()?.env || {})[options.env] || ENVS[ENV_FALLBACK[options.env]] || ENVS.studio;
   let environment = envOf();
   function makeEnv() {
     environment = envOf(); // (resolved when drawn: an add-on loaded since may draw it, env: 'bright')

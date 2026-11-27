@@ -3658,3 +3658,31 @@ test("a detail add-on given after mount draws env: 'bright' with its own environ
   });
   expect(r.after).not.toBe(r.before);
 });
+
+test('the credit under a figure names its models, textures and atom blocks in their own words, and says which a tool changed', async ({
+  page,
+}) => {
+  const credit = await page.evaluate(async () => {
+    window.scene = {
+      author: 'xoai',
+      license: 'CC BY 4.0',
+      textures: {
+        t: {
+          data: 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==',
+          title: 'Scales',
+          author: 'A',
+          license: 'CC0',
+          source: 'photo',
+        },
+      },
+      parts: [{ id: 'b', shapes: [{ box: [1, 1, 1] }] }],
+    };
+    window.scene.textures.u = { ...window.scene.textures.t, title: 'Grain', source: 'made', modified: true };
+    const fig = mountIt({ locale: 'en' });
+    await fig.ready;
+    return document.querySelector('#g .lk3d-credit').textContent;
+  });
+  expect(credit).toBe(
+    '© xoai, CC BY 4.0. Surface pictures: Scales, A, CC0 (a photograph); Grain, A, CC0, modified (made by the author)',
+  );
+});

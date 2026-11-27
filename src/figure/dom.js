@@ -104,11 +104,16 @@ export function makeDom(c) {
   }
   stage.append(c.canvas_, leaderSvg, tagLayer, hint, mark, ...(scaleEl ? [scaleEl] : []));
   c.host_.append(stage, keys, said, ...(named.length ? [list] : []));
-  // under the figure: whose it is and on what terms (the scene's author and licence), then the models made by others,
-  // their authors and licences (CC BY asks for it)
-  const models = Object.entries(c.spec_.models || {}),
+  // under the figure: whose it is and on what terms (the scene's author and licence), then the models, textures and atom
+  // blocks made by others, each kind with its own words, their authors and licences, and whether a tool changed them
+  // (CC BY asks for both)
+  const assets = [
+      ['models', 'credit'],
+      ['textures', 'creditTexture'],
+      ['atoms', 'creditAtoms'],
+    ].filter(([kind]) => Object.keys(c.spec_[kind] || {}).length),
     whose = c.spec_.author || c.spec_.license;
-  if (whose || models.length) {
+  if (whose || assets.length) {
     const credit = made('p', 'lk3d-credit');
     // (a link only to a web page: not javascript: or data:, whatever the scene says)
     /** @param {string} text @param {string} [url] */
@@ -125,14 +130,18 @@ export function makeDom(c) {
     };
     if (c.spec_.author) credit.append('© ', link(c.spec_.author, c.spec_.url));
     if (c.spec_.license) credit.append((c.spec_.author ? ', ' : '') + c.spec_.license);
-    if (whose && models.length) credit.append('. ');
-    if (models.length) credit.append(c.words_.credit);
-    models.forEach(([name, model], index) => {
-      if (index) credit.append('; ');
-      credit.append(
-        link(model.title || name, model.url),
-        `, ${model.author}, ${model.license}` + (model.source === 'ai' ? c.words_.ai : ''),
-      );
+    assets.forEach(([kind, word], k) => {
+      if (whose || k) credit.append('. ');
+      credit.append(c.words_[word]);
+      Object.entries(c.spec_[kind]).forEach(([name, asset], index) => {
+        if (index) credit.append('; ');
+        credit.append(
+          link(asset.title || name, asset.url),
+          `, ${asset.author}, ${asset.license}` +
+            (asset.modified ? c.words_.modified : '') +
+            ({ ai: c.words_.ai, photo: c.words_.photo, made: c.words_.made }[asset.source] || ''),
+        );
+      });
     });
     c.host_.append(credit);
   }

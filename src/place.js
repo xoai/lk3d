@@ -7,6 +7,7 @@
 //   placements(scene)  → { at: Map(part index → at), problems: [{ path, message }] }
 //   patchPlace(text)   → the scene file's text with each placed part's at written in
 import './models.js'; // (the glTF reader: a placed part's box may be a model's; Node tools always have it)
+import './detailed.js'; // (the detail add-on: a hull is placed like any other shape)
 import { buildScene } from './geometry.js';
 
 const AXES = 'xyz';

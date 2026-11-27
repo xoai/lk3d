@@ -1874,6 +1874,8 @@ test('every built file carries the licence notice at its top (and so does every 
     'lk3d-export.min.js',
     'lk3d-live.min.js',
     'lk3d-story.min.js',
+    'lk3d-detail.min.js',
+    'lk3d-atoms.min.js',
   ]) {
     const p = path.join(__dirname, '..', 'dist', f);
     if (!fs.existsSync(p)) continue; // (not built yet)
@@ -2105,4 +2107,54 @@ test('a shape with seams or a texture is a batch of its own, in its own frame, o
   } finally {
     G.useDetail(was);
   }
+});
+
+test('the detail and atoms add-ons: built apart, carrying none of the core, doing nothing in the crease worker, joining through LK3D.use once', () => {
+  const vm = require('vm'),
+    fs = require('fs'),
+    path = require('path');
+  const dist = (f) => path.join(__dirname, '..', 'dist', f);
+  if (!fs.existsSync(dist('lk3d-detail.min.js'))) return; // (not built yet)
+  const core = fs.readFileSync(dist('lk3d.min.js'), 'utf8');
+  for (const [name, file] of [
+    ['detail', 'lk3d-detail.min.js'],
+    ['atoms', 'lk3d-atoms.min.js'],
+  ]) {
+    const text = fs.readFileSync(dist(file), 'utf8');
+    for (const shape of ['helix', 'terrain', 'molecule', 'blade', 'lathe'])
+      assert.ok(!text.includes(shape), `${file}: ${shape}`);
+    assert.ok(text.length < core.length / 8, `${file}: ${text.length} B`);
+    assert.doesNotMatch(core, new RegExp(`lk3d-${name}: needs`), `the core carries none of ${file}`);
+    const run = (globals) => {
+      const context = vm.createContext({ ...globals });
+      context.globalThis = context;
+      vm.runInContext(text, context);
+      return context;
+    };
+    assert.doesNotThrow(() => run({ lk3dAO: true }), `${file}: nothing in the crease worker`);
+    assert.throws(() => run({}), new RegExp(`lk3d-${name}: needs lk3d 0\\.9\\.0`), `${file}: without lk3d it says so`);
+    const calls = [],
+      host = { use: (id, api, needs) => (calls.push([id, typeof api, needs]), (host[id] = api)) };
+    const context = run({ LK3D: host });
+    vm.runInContext(text, context);
+    assert.equal(
+      JSON.stringify(calls),
+      JSON.stringify([[name, 'function', []]]),
+      `${file}: joins once, as ${name}, with its make`,
+    );
+  }
+});
+
+test('marked edges: a shape marks vertex pairs that the pen look draws whatever their angle, kept when meshes are merged', () => {
+  const { edgesOf, Mesh, buildShape } = require('../src/geometry.js');
+  // a smooth sphere has no edges; marking a pair of neighbouring vertices of one of its triangles draws that one
+  const sphere = buildShape({ sphere: 1 }, 1).mesh;
+  assert.equal(edgesOf(sphere).length, 0);
+  const [a, b] = sphere.indices;
+  sphere.marks = [a, b];
+  assert.equal(edgesOf(sphere).length / 9, 1, 'the marked edge');
+  const merged = new Mesh();
+  merged.add(buildShape({ box: [1, 1, 1] }, 1).mesh, LK3D.M.id());
+  merged.add(sphere, LK3D.M.trs([3, 0, 0]));
+  assert.equal(edgesOf(merged).length / 9, 12 + 1, "the box's twelve and the sphere's marked one, after merging");
 });

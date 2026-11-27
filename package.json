@@ -61,7 +61,9 @@
     "./bundle-export": "./dist/lk3d-export.min.js",
     "./bundle-models": "./dist/lk3d-models.min.js",
     "./bundle-live": "./dist/lk3d-live.min.js",
-    "./bundle-story": "./dist/lk3d-story.min.js"
+    "./bundle-story": "./dist/lk3d-story.min.js",
+    "./bundle-detail": "./dist/lk3d-detail.min.js",
+    "./bundle-atoms": "./dist/lk3d-atoms.min.js"
   },
   "files": [
     "bin/",
@@ -94,6 +96,9 @@
     "./src/live-script.js",
     "./src/story.js",
     "./src/story-script.js",
+    "./src/detailed.js",
+    "./src/detail-script.js",
+    "./src/atoms-script.js",
     "./src/card.js",
     "./dist/*"
   ],

@@ -88,9 +88,7 @@ function mount(el, spec, opts = {}) {
   if (lacking) throw detailError(lacking);
   if (!detailGiven() && usesDetail(spec) && !notedDetail) {
     notedDetail = true;
-    console.info(
-      'lk3d: this scene uses what dist/lk3d-detail.min.js draws: without it, each draws its plainer fallback',
-    );
+    console.info('lk3d: load dist/lk3d-detail.min.js to draw all of this scene');
   }
   // a scene with sequences needs the story add-on (dist/lk3d-story.min.js), which expands each into a motion: refused,
   // naming it, without it (an element is drawn once it joins)

@@ -94,6 +94,11 @@ export interface Strings {
   close: string;
   credit: string;
   ai: string;
+  creditTexture: string;
+  creditAtoms: string;
+  modified: string;
+  photo: string;
+  made: string;
   apart: string;
   apartLabel: string;
   takeApart: string;

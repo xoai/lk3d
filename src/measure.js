@@ -15,6 +15,7 @@
 // quality it was built at (4 here, or less where the scene would make too many triangles); atom centres, label points
 // written, reads and counts are exact.
 import './models.js'; // (the glTF reader: a model is measured like any other part)
+import './detailed.js'; // (the detail add-on: a hull is measured like any other shape)
 import { buildFitting, shapesOf, flatten } from './geometry.js';
 import { buildBVH, nearest } from './bvh.js';
 import { M, add, sub, mulv, len, dot } from './math.js';

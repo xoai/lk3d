@@ -30,6 +30,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import '../src/models.js'; // (the glTF reader: check and export read the scene's models)
+import '../src/detailed.js'; // (the detail add-on: render, check and export build what a page with it draws)
 import { validate } from '../src/validate.js';
 import { lint } from '../src/lint.js';
 import { sceneToGLB } from '../src/gltf-write.js';

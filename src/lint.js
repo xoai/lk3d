@@ -15,6 +15,7 @@
 // [ids or groups] } for parts that hang in the air (planets, a cell's own nucleus drawn beside it), or float: true for a
 // scene whose parts all float.
 import './models.js'; // (the glTF reader: a scene's models are checked like its other parts)
+import './detailed.js'; // (the detail add-on: a hull is checked like any other shape)
 import { buildScene, flatten, isClosed } from './geometry.js';
 import { buildBVH, intersect, nearest } from './bvh.js';
 import { M, add, mulv, sub, cross, dot, len, norm } from './math.js';

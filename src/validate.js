@@ -133,6 +133,32 @@ function edits(a, b) {
   return row[b.length];
 }
 
+// A WebP's size from its base64: { width, height, bytes }, or null when it is not a WebP. Reads the RIFF header and the
+// first chunk: lossless (VP8L), lossy (VP8) or extended (VP8X).
+function webpSize(base64) {
+  const clean = base64.replace(/\s/g, ''),
+    bytes = Math.floor((clean.length * 3) / 4) - (clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0);
+  let head;
+  try {
+    head = Uint8Array.from(atob(clean.slice(0, 64)), (ch) => ch.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const text = (at, n) => String.fromCharCode(...head.subarray(at, at + n)),
+    u16 = (at) => head[at] | (head[at + 1] << 8),
+    u24 = (at) => head[at] | (head[at + 1] << 8) | (head[at + 2] << 16);
+  if (head.length < 30 || text(0, 4) !== 'RIFF' || text(8, 4) !== 'WEBP') return null;
+  const kind = text(12, 4);
+  if (kind === 'VP8L' && head[20] === 0x2f) {
+    const bits = head[21] | (head[22] << 8) | (head[23] << 16) | (head[24] << 24);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1, bytes };
+  }
+  if (kind === 'VP8 ' && head[23] === 0x9d && head[24] === 0x01 && head[25] === 0x2a)
+    return { width: u16(26) & 0x3fff, height: u16(28) & 0x3fff, bytes };
+  if (kind === 'VP8X') return { width: u24(24) + 1, height: u24(27) + 1, bytes };
+  return null;
+}
+
 // an axis (or a cut's normal) of length 0 has no direction: what it turns or slides would not move, or move by NaN
 const zero = (vector) => Array.isArray(vector) && vector.length === 3 && vector.every((component) => component === 0);
 const NO_WAY = 'has no direction: [0, 0, 0] points nowhere';
@@ -147,7 +173,21 @@ function links(scene, out) {
     out.push({ path: 'section.second.normal', message: NO_WAY });
   const names = new Set(parts.flatMap((part) => [part.id, part.group].filter(Boolean))),
     seen = new Set(),
-    models = scene.models || {};
+    models = scene.models || {},
+    textures = scene.textures && typeof scene.textures === 'object' ? scene.textures : {};
+  // a texture: a WebP of at most 512 pixels a side and 64 KB (its header read, nothing decoded)
+  for (const [name, texture] of Object.entries(textures)) {
+    if (!texture || typeof texture.data !== 'string') continue;
+    const size = webpSize(texture.data);
+    if (!size) out.push({ path: `textures.${name}.data`, message: 'is not a WebP picture' });
+    else if (size.bytes > 64 * 1024)
+      out.push({ path: `textures.${name}.data`, message: `is ${Math.ceil(size.bytes / 1024)} KB: at most 64 KB` });
+    else if (size.width > 512 || size.height > 512)
+      out.push({
+        path: `textures.${name}.data`,
+        message: `is ${size.width} × ${size.height} pixels: at most 512 a side`,
+      });
+  }
   parts.forEach((part, index) => {
     if (part.id != null && seen.has(part.id))
       out.push({ path: `parts[${index}].id`, message: `${say(part.id)} is used by two parts` });
@@ -213,6 +253,28 @@ function links(scene, out) {
         });
       if (typeof shape.model === 'string' && !(shape.model in models))
         out.push({ path, message: `model ${say(shape.model)} is not under the scene's models` });
+      // seams: at most 16 a shape, of every kind together (each kind alone is limited by the schema)
+      const seams = shape.seams && typeof shape.seams === 'object' ? shape.seams : null;
+      if (seams) {
+        const count = (list) => (Array.isArray(list) ? list.length : 0),
+          meridians = Number.isInteger(seams.meridians) ? seams.meridians : count(seams.meridians),
+          total = count(seams.rings) + meridians + count(seams.planes);
+        if (total > 16) out.push({ path: `${path}.seams`, message: `has ${total} seams: at most 16 a shape` });
+      }
+      // (the schema says these too, but its word for a shape that breaks a rule is the shape's own: said here by name)
+      if (shape.bevel !== undefined && !shape.box && !shape.extrude)
+        out.push({ path: `${path}.bevel`, message: 'bevel is for a box or an extrude' });
+      if ((shape.window !== undefined || shape.pane !== undefined) && !shape.hull)
+        out.push({
+          path: `${path}.${shape.window !== undefined ? 'window' : 'pane'}`,
+          message: 'window and pane are for a hull',
+        });
+      const texture = shape.texture && typeof shape.texture === 'object' ? shape.texture : null;
+      if (texture && typeof texture.name === 'string' && !(texture.name in textures))
+        out.push({
+          path: `${path}.texture`,
+          message: `texture ${say(texture.name)} is not under the scene's textures`,
+        });
       if (shape.scatter && shape.scatter.shape) walk(shape.scatter.shape, `${path}.scatter.shape`);
     };
     (Array.isArray(part.shapes) ? part.shapes : []).forEach((shape, j) => walk(shape, `parts[${index}].shapes[${j}]`));

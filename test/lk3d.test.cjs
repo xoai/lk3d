@@ -869,13 +869,23 @@ test('locales: English by default and Vietnamese bundled, with the same words an
 test('the scene schema names exactly what the engine draws: shapes, materials, surfaces, environments', () => {
   const { schema } = require('../src/validate.js'),
     G = require('../src/geometry.js'),
-    { ENVS } = require('../src/renderer-gl.js');
+    { ENVS, ENV_FALLBACK } = require('../src/renderer-gl.js');
   const d = schema.$defs,
     kinds = d.shape.oneOf.map((o) => o.required[0]);
-  assert.deepEqual(kinds.sort(), [...Object.keys(G.SHAPES), 'scatter', 'model'].sort());
-  assert.deepEqual(d.part.properties.material.enum.slice().sort(), Object.keys(G.MATERIALS).sort());
+  // (the core's own, and what the detail add-on draws: each of those has a fallback in the core, or is refused by name)
+  assert.deepEqual(kinds.sort(), [...Object.keys(G.SHAPES), 'scatter', 'model', ...G.ADDON_SHAPES].sort());
+  assert.deepEqual(
+    d.part.properties.material.enum.slice().sort(),
+    [...Object.keys(G.MATERIALS), ...Object.keys(G.MATERIAL_FALLBACK)].sort(),
+  );
+  for (const [name, [core]] of Object.entries(G.MATERIAL_FALLBACK))
+    assert.ok(core in G.MATERIALS, `${name} falls back to ${core}`);
   assert.deepEqual(d.part.properties.surface.properties.kind.enum.slice().sort(), Object.keys(G.SURFACES).sort());
-  assert.deepEqual(schema.properties.env.enum.slice().sort(), Object.keys(ENVS).sort());
+  assert.deepEqual(
+    schema.properties.env.enum.slice().sort(),
+    [...Object.keys(ENVS), ...Object.keys(ENV_FALLBACK)].sort(),
+  );
+  for (const [name, core] of Object.entries(ENV_FALLBACK)) assert.ok(core in ENVS, `${name} falls back to ${core}`);
   assert.deepEqual(schema.properties.theme.enum.slice().sort(), [...Object.keys(LK3D.themes), 'auto'].sort());
 });
 

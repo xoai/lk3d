@@ -56,8 +56,17 @@ export interface Scene {
    * is set). None: each look's own.
    */
   theme?: SceneTheme;
-  /** The studio look's environment. */
-  env?: 'studio' | 'warm' | 'night';
+  /**
+   * The studio look's environment. bright: a pale cyclorama for light pages (drawn by the detail add-on
+   * (dist/lk3d-detail.min.js); without it, studio). Needs lk3d 0.9.0 or later for bright.
+   */
+  env?: 'studio' | 'warm' | 'night' | 'bright';
+  /**
+   * How bright the studio look's picture is (1); with or without the detail add-on. Needs lk3d 0.9.0 or later.
+   * @minimum 0.5
+   * @maximum 2
+   */
+  exposure?: number;
   /** The first camera. */
   view?: {
     /** Degrees round the vertical. */
@@ -194,6 +203,11 @@ export interface Scene {
   dimensions?: Dimension[];
   /** glTF 2.0 models (.glb) by name, for {model: name} shapes. */
   models?: { [key: string]: Model };
+  /**
+   * Small WebP pictures by name, for a shape's texture (studio, drawn by the detail add-on
+   * (dist/lk3d-detail.min.js)). Needs lk3d 0.9.0 or later.
+   */
+  textures?: { [key: string]: Texture };
   /** What one scene unit is (m): the laws of liquids and gases (g, R) are worked out in it. */
   unit?: 'mm' | 'cm' | 'dm' | 'm' | 'km';
   /**
@@ -548,6 +562,43 @@ export interface ModelFields {
    * called an illustration under the figure).
    */
   source?: 'scan' | 'dataset' | 'artist' | 'ai';
+  /**
+   * true when a tool changed the file (simplified, quantized, posed or re-encoded): the credit then says so
+   * ("modified"), as CC BY and BY-SA ask. Needs lk3d 0.9.0 or later.
+   */
+  modified?: boolean;
+}
+
+/** a texture needs its WebP: data (base64) or file (a path), and its license, author and source */
+export type Texture = Form<TextureFields, 'data'> | Form<TextureFields, 'file'>;
+
+/** the fields of Texture, each optional (Texture says which are required, together) */
+export interface TextureFields {
+  /** The WebP picture as base64 (at most 512 pixels a side and 64 KB). */
+  data?: string;
+  /**
+   * The path to the .webp, read into data by the tools.
+   * @minLength 1
+   */
+  file?: string;
+  /** Its name in the credit line. */
+  title?: string;
+  /** Who made it (credited under the figure). */
+  author: string;
+  /** Its licence (credited under the figure). */
+  license: string;
+  /**
+   * Where it comes from: a web address (http or https), which the credit links to.
+   * @pattern ^https?://
+   */
+  url?: string;
+  /**
+   * Where it comes from: a photograph, a scan, made by the author (drawn, or by the author's own code), or made
+   * by AI.
+   */
+  source: 'photo' | 'scan' | 'made' | 'ai';
+  /** true when a tool changed the picture (resized, re-encoded): the credit says so. */
+  modified?: boolean;
 }
 
 export interface Vessel {
@@ -661,6 +712,9 @@ export interface Part {
   group?: string;
   /**
    * How it reflects light in the studio look (and how much light wraps round into it, for soft materials).
+   * brushed-metal, polished, coated, gel and clear are drawn by the detail add-on (dist/lk3d-detail.min.js);
+   * without it each draws as metal, metal, paint, membrane (opacity 0.5) and glass. Needs lk3d 0.9.0 or later
+   * for those five.
    */
   material?: Material;
   /** Its colour in the drawn look. */
@@ -669,6 +723,30 @@ export interface Part {
   studioColor?: Color;
   /** The colour it glows when the page lights it (set({glow})). */
   glow?: Color;
+  /**
+   * Light it gives all the time, in its glow colour (0 to 4): lit in every look, drawn through the glow pass.
+   * set({glow}) can raise a part above its emit, never below it; to switch an emit part off, hide it. Needs lk3d
+   * 0.9.0 or later.
+   * @minimum 0
+   * @maximum 4
+   */
+  emit?: number;
+  /**
+   * skin, tissue, membrane and gel: the colour of light that wraps round into the part and shows through its
+   * thin edges (studio, drawn by the detail add-on (dist/lk3d-detail.min.js)). Needs lk3d 0.9.0 or later.
+   */
+  subsurface?: Color;
+  /**
+   * coated: how strong the clear lacquer over the colour is (0 to 1; 1 by default). Needs lk3d 0.9.0 or later.
+   * @minimum 0
+   * @maximum 1
+   */
+  coat?: number;
+  /**
+   * brushed-metal: the axis of its shapes the highlight streaks across (x by default). Needs lk3d 0.9.0 or
+   * later.
+   */
+  axis?: 'x' | 'y' | 'z';
   /** false: the part stays whole when the model is cut open (a stand, a frame, a base). */
   cut?: false;
   /**
@@ -732,7 +810,7 @@ export interface Part {
    * Glass that bends what is behind it (studio look, WebGL 2): 1 for a lens.
    * @exclusiveMinimum 0
    * @maximum 2
-   * @remarks refract is for a glass part (material: glass)
+   * @remarks refract is for a glass, clear or gel part (material: glass, clear or gel)
    */
   refract?: number;
   /**
@@ -970,6 +1048,9 @@ export type Point =
 
 /**
  * How it reflects light in the studio look (and how much light wraps round into it, for soft materials).
+ * brushed-metal, polished, coated, gel and clear are drawn by the detail add-on (dist/lk3d-detail.min.js);
+ * without it each draws as metal, metal, paint, membrane (opacity 0.5) and glass. Needs lk3d 0.9.0 or later
+ * for those five.
  */
 export type Material =
   | 'metal'
@@ -991,7 +1072,12 @@ export type Material =
   | 'soil'
   | 'ice'
   | 'water'
-  | 'gas';
+  | 'gas'
+  | 'brushed-metal'
+  | 'polished'
+  | 'coated'
+  | 'gel'
+  | 'clear';
 
 /**
  * a colour "#rrggbb"
@@ -1099,7 +1185,7 @@ export interface HandleFields {
 
 /**
  * a shape is exactly one of: lathe, cylinder, box, sphere, torus, tube, helix, loop, ellipsoid, capsule, blob,
- * shell, tree, molecule, dna, extrude, terrain, ring, orbit, blade, scatter, model
+ * shell, tree, molecule, dna, extrude, terrain, ring, orbit, blade, hull, scatter, model
  */
 export type Shape =
   | Form<ShapeFields, 'lathe', Exclude<ShapeKind, 'lathe'>>
@@ -1122,6 +1208,7 @@ export type Shape =
   | Form<ShapeFields, 'ring', Exclude<ShapeKind, 'ring'>>
   | Form<ShapeFields, 'orbit', Exclude<ShapeKind, 'orbit'>>
   | Form<ShapeFields, 'blade', Exclude<ShapeKind, 'blade'>>
+  | Form<ShapeFields, 'hull', Exclude<ShapeKind, 'hull'>>
   | Form<ShapeFields, 'scatter', Exclude<ShapeKind, 'scatter'>>
   | Form<ShapeFields, 'model', Exclude<ShapeKind, 'model'>>;
 
@@ -1147,6 +1234,7 @@ export type ShapeKind =
   | 'ring'
   | 'orbit'
   | 'blade'
+  | 'hull'
   | 'scatter'
   | 'model';
 
@@ -1572,6 +1660,13 @@ export interface ShapeFields {
     /** How far the tip lies along x from the root, as a share of the span (0). */
     sweep?: number;
   };
+  /**
+   * One closed body along x with no seam between its upper and lower halves: a profile of [x, top, bottom,
+   * half-width] rows (top and bottom: the heights of its back and belly; half-width: across, in z). seg, smooth
+   * and window apply. drawn by the detail add-on (dist/lk3d-detail.min.js): without it the scene is refused,
+   * naming it. Needs lk3d 0.9.0 or later.
+   */
+  hull?: [number, number, number, number][];
   /** Copies of a shape at random places: {shape, n, within, avoid, size, seed}. */
   scatter?: {
     /** The shape copied. */
@@ -1664,6 +1759,92 @@ export interface ShapeFields {
    * @exclusiveMinimum 0
    */
   r?: number;
+  /**
+   * hull: an opening, its sides open; the window itself is the same surface given to a part of its own (a hull
+   * shape with the same window and pane: true). Needs lk3d 0.9.0 or later.
+   * @remarks window is for a hull
+   */
+  window?: {
+    /** From and to along the hull (x). */
+    x: [number, number];
+    /** From and to round the hull, degrees (0: the top, 90: the side towards +z). */
+    angle: [number, number];
+  };
+  /**
+   * hull with a window: this shape is the window's pane, not the hull with its hole. Needs lk3d 0.9.0 or later.
+   * @remarks pane is for a hull's window
+   */
+  pane?: boolean;
+  /**
+   * Panel gaps drawn as grooves, in the shape's own frame, at most 16 a shape: drawn by the detail add-on
+   * (dist/lk3d-detail.min.js), none without it. Needs lk3d 0.9.0 or later.
+   */
+  seams?: {
+    /** Grooves round the shape, at these places along x. */
+    rings?: number[];
+    /** Grooves along x: so many, evenly round it, or at these angles (degrees). */
+    meridians?: number | number[];
+    /** Grooves where the shape meets these planes (normal, offset along it). */
+    planes?: Array<{
+      normal: Vec3;
+      offset?: number;
+    }>;
+    /**
+     * How wide a groove is, in scene units.
+     * @exclusiveMinimum 0
+     */
+    width?: number;
+    /**
+     * How deep it looks, in scene units.
+     * @minimum 0
+     */
+    depth?: number;
+    /** Also drawn as thin lines in the pen and ink looks (by default studio only). */
+    pen?: boolean;
+  };
+  /**
+   * box and extrude: its edges rounded to this radius (one pen line along the middle of each); without the
+   * detail add-on a sharp edge. Needs lk3d 0.9.0 or later.
+   * @exclusiveMinimum 0
+   * @remarks bevel is for a box or an extrude
+   */
+  bevel?: number;
+  /**
+   * Colour across the shape (in pen at the part's wash); its part's color stays the 2D fallback's and the
+   * card's. drawn by the detail add-on (dist/lk3d-detail.min.js). Needs lk3d 0.9.0 or later.
+   */
+  shade?: {
+    /** The axis of the shape the colours run along (y by default). */
+    along?: 'x' | 'y' | 'z';
+    /** Two to four colours, from its low end to its high end. */
+    colors: Color[];
+  };
+  /**
+   * A small picture laid on the shape in the studio look; every other look, and studio until it is decoded,
+   * shows the part's color. drawn by the detail add-on (dist/lk3d-detail.min.js). Needs lk3d 0.9.0 or later.
+   */
+  texture?: {
+    /**
+     * One of the scene's textures.
+     * @minLength 1
+     */
+    name: string;
+    /** How the picture is laid onto the shape. */
+    project: 'plane' | 'cylinder' | 'box';
+    /** The axis it is projected along (plane) or round (cylinder); z by default. */
+    axis?: 'x' | 'y' | 'z';
+    /**
+     * Times the picture repeats over one scene unit (1).
+     * @exclusiveMinimum 0
+     */
+    scale?: number;
+    /**
+     * How much of the picture shows over the colour (1).
+     * @minimum 0
+     * @maximum 1
+     */
+    strength?: number;
+  };
 }
 
 /** Where the copies go, around the shape's place: inside a sphere, a shell or a box ({sphere: 1}). */

@@ -30,6 +30,8 @@ void main() {
 }`;
 
 // the studio environments: the sky's colour (the floor is darker, the horizon a bright line), the key and fill softboxes
+// environments the detail add-on draws, and the core's own each falls back to without it
+const ENV_FALLBACK = { bright: 'studio' };
 const ENVS = {
   studio: { sky: [0.16, 0.18, 0.22], key: [6, 5.88, 5.7], fill: [2.25, 2.55, 3] },
   warm: { sky: [0.2, 0.15, 0.1], key: [6.6, 5.3, 3.7], fill: [1.4, 1.6, 2.2] },
@@ -1589,4 +1591,4 @@ function glRenderer(gl, scene, options = {}) {
   };
 }
 
-export { glRenderer, ENVS };
+export { glRenderer, ENVS, ENV_FALLBACK };

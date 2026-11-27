@@ -59,8 +59,14 @@
       "description": "The colours of the page behind the model, its lines and words (auto: light or dark, as the reader's system is set). None: each look's own."
     },
     "env": {
-      "enum": ["studio", "warm", "night"],
-      "description": "The studio look's environment."
+      "enum": ["studio", "warm", "night", "bright"],
+      "description": "The studio look's environment. bright: a pale cyclorama for light pages (drawn by the detail add-on (dist/lk3d-detail.min.js); without it, studio). Needs lk3d 0.9.0 or later for bright."
+    },
+    "exposure": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "description": "How bright the studio look's picture is (1); with or without the detail add-on. Needs lk3d 0.9.0 or later."
     },
     "view": {
       "type": "object",
@@ -325,6 +331,13 @@
         "$ref": "#/$defs/model"
       }
     },
+    "textures": {
+      "type": "object",
+      "description": "Small WebP pictures by name, for a shape's texture (studio, drawn by the detail add-on (dist/lk3d-detail.min.js)). Needs lk3d 0.9.0 or later.",
+      "additionalProperties": {
+        "$ref": "#/$defs/texture"
+      }
+    },
     "unit": {
       "enum": ["mm", "cm", "dm", "m", "km"],
       "description": "What one scene unit is (m): the laws of liquids and gases (g, R) are worked out in it."
@@ -428,6 +441,10 @@
         "source": {
           "enum": ["scan", "dataset", "artist", "ai"],
           "description": "Where it comes from: a scan of a real specimen, a scientific dataset, an artist's model, or made by AI (then called an illustration under the figure)."
+        },
+        "modified": {
+          "type": "boolean",
+          "description": "true when a tool changed the file (simplified, quantized, posed or re-encoded): the credit then says so (\"modified\"), as CC BY and BY-SA ask. Needs lk3d 0.9.0 or later."
         }
       },
       "anyOf": [
@@ -684,9 +701,14 @@
             "soil",
             "ice",
             "water",
-            "gas"
+            "gas",
+            "brushed-metal",
+            "polished",
+            "coated",
+            "gel",
+            "clear"
           ],
-          "description": "How it reflects light in the studio look (and how much light wraps round into it, for soft materials)."
+          "description": "How it reflects light in the studio look (and how much light wraps round into it, for soft materials). brushed-metal, polished, coated, gel and clear are drawn by the detail add-on (dist/lk3d-detail.min.js); without it each draws as metal, metal, paint, membrane (opacity 0.5) and glass. Needs lk3d 0.9.0 or later for those five."
         },
         "color": {
           "$ref": "#/$defs/color",
@@ -699,6 +721,26 @@
         "glow": {
           "$ref": "#/$defs/color",
           "description": "The colour it glows when the page lights it (set({glow}))."
+        },
+        "emit": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Light it gives all the time, in its glow colour (0 to 4): lit in every look, drawn through the glow pass. set({glow}) can raise a part above its emit, never below it; to switch an emit part off, hide it. Needs lk3d 0.9.0 or later."
+        },
+        "subsurface": {
+          "$ref": "#/$defs/color",
+          "description": "skin, tissue, membrane and gel: the colour of light that wraps round into the part and shows through its thin edges (studio, drawn by the detail add-on (dist/lk3d-detail.min.js)). Needs lk3d 0.9.0 or later."
+        },
+        "coat": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "coated: how strong the clear lacquer over the colour is (0 to 1; 1 by default). Needs lk3d 0.9.0 or later."
+        },
+        "axis": {
+          "enum": ["x", "y", "z"],
+          "description": "brushed-metal: the axis of its shapes the highlight streaks across (x by default). Needs lk3d 0.9.0 or later."
         },
         "cut": {
           "const": false,
@@ -829,10 +871,10 @@
           "required": ["material"],
           "properties": {
             "material": {
-              "const": "glass"
+              "enum": ["glass", "clear", "gel"]
             }
           },
-          "x-message": "refract is for a glass part (material: glass)"
+          "x-message": "refract is for a glass, clear or gel part (material: glass, clear or gel)"
         },
         "mirrorOf": {
           "required": ["plane"]
@@ -1564,6 +1606,32 @@
             }
           }
         },
+        "hull": {
+          "description": "One closed body along x with no seam between its upper and lower halves: a profile of [x, top, bottom, half-width] rows (top and bottom: the heights of its back and belly; half-width: across, in z). seg, smooth and window apply. drawn by the detail add-on (dist/lk3d-detail.min.js): without it the scene is refused, naming it. Needs lk3d 0.9.0 or later.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number",
+                "minimum": 0
+              }
+            ],
+            "minItems": 4,
+            "maxItems": 4,
+            "x-message": "a hull row is four numbers: [x, top, bottom, half-width]"
+          }
+        },
         "scatter": {
           "description": "Copies of a shape at random places: {shape, n, within, avoid, size, seed}.",
           "type": "object",
@@ -1767,6 +1835,168 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "tube: its radius (0.02)."
+        },
+        "window": {
+          "type": "object",
+          "required": ["x", "angle"],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "From and to along the hull (x)."
+            },
+            "angle": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "From and to round the hull, degrees (0: the top, 90: the side towards +z)."
+            }
+          },
+          "description": "hull: an opening, its sides open; the window itself is the same surface given to a part of its own (a hull shape with the same window and pane: true). Needs lk3d 0.9.0 or later."
+        },
+        "pane": {
+          "type": "boolean",
+          "description": "hull with a window: this shape is the window's pane, not the hull with its hole. Needs lk3d 0.9.0 or later."
+        },
+        "seams": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rings": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "number"
+              },
+              "description": "Grooves round the shape, at these places along x."
+            },
+            "meridians": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              ],
+              "description": "Grooves along x: so many, evenly round it, or at these angles (degrees)."
+            },
+            "planes": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "required": ["normal"],
+                "additionalProperties": false,
+                "properties": {
+                  "normal": {
+                    "$ref": "#/$defs/vec3"
+                  },
+                  "offset": {
+                    "type": "number"
+                  }
+                }
+              },
+              "description": "Grooves where the shape meets these planes (normal, offset along it)."
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How wide a groove is, in scene units."
+            },
+            "depth": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How deep it looks, in scene units."
+            },
+            "pen": {
+              "type": "boolean",
+              "description": "Also drawn as thin lines in the pen and ink looks (by default studio only)."
+            }
+          },
+          "description": "Panel gaps drawn as grooves, in the shape's own frame, at most 16 a shape: drawn by the detail add-on (dist/lk3d-detail.min.js), none without it. Needs lk3d 0.9.0 or later."
+        },
+        "bevel": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "box and extrude: its edges rounded to this radius (one pen line along the middle of each); without the detail add-on a sharp edge. Needs lk3d 0.9.0 or later."
+        },
+        "shade": {
+          "type": "object",
+          "required": ["colors"],
+          "additionalProperties": false,
+          "properties": {
+            "along": {
+              "enum": ["x", "y", "z"],
+              "description": "The axis of the shape the colours run along (y by default)."
+            },
+            "colors": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/color"
+              },
+              "description": "Two to four colours, from its low end to its high end."
+            }
+          },
+          "description": "Colour across the shape (in pen at the part's wash); its part's color stays the 2D fallback's and the card's. drawn by the detail add-on (dist/lk3d-detail.min.js). Needs lk3d 0.9.0 or later."
+        },
+        "texture": {
+          "type": "object",
+          "required": ["name", "project"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "One of the scene's textures."
+            },
+            "project": {
+              "enum": ["plane", "cylinder", "box"],
+              "description": "How the picture is laid onto the shape."
+            },
+            "axis": {
+              "enum": ["x", "y", "z"],
+              "description": "The axis it is projected along (plane) or round (cylinder); z by default."
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Times the picture repeats over one scene unit (1)."
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of the picture shows over the colour (1)."
+            }
+          },
+          "description": "A small picture laid on the shape in the studio look; every other look, and studio until it is decoded, shows the part's color. drawn by the detail add-on (dist/lk3d-detail.min.js). Needs lk3d 0.9.0 or later."
         }
       },
       "additionalProperties": false,
@@ -1832,13 +2062,37 @@
           "required": ["blade"]
         },
         {
+          "required": ["hull"]
+        },
+        {
           "required": ["scatter"]
         },
         {
           "required": ["model"]
         }
       ],
-      "x-message": "a shape is exactly one of: lathe, cylinder, box, sphere, torus, tube, helix, loop, ellipsoid, capsule, blob, shell, tree, molecule, dna, extrude, terrain, ring, orbit, blade, scatter, model"
+      "x-message": "a shape is exactly one of: lathe, cylinder, box, sphere, torus, tube, helix, loop, ellipsoid, capsule, blob, shell, tree, molecule, dna, extrude, terrain, ring, orbit, blade, hull, scatter, model",
+      "dependentSchemas": {
+        "bevel": {
+          "anyOf": [
+            {
+              "required": ["box"]
+            },
+            {
+              "required": ["extrude"]
+            }
+          ],
+          "x-message": "bevel is for a box or an extrude"
+        },
+        "window": {
+          "required": ["hull"],
+          "x-message": "window is for a hull"
+        },
+        "pane": {
+          "required": ["hull", "window"],
+          "x-message": "pane is for a hull's window"
+        }
+      }
     },
     "motion": {
       "type": "object",
@@ -2903,6 +3157,57 @@
         "camera": {
           "enum": ["follow", "none"],
           "description": "follow (the default when a stage gives focus or view): the camera goes to each stage as it is played; none: it stays."
+        }
+      }
+    },
+    "texture": {
+      "type": "object",
+      "required": ["license", "author", "source"],
+      "anyOf": [
+        {
+          "required": ["data"]
+        },
+        {
+          "required": ["file"]
+        }
+      ],
+      "x-message": "a texture needs its WebP: data (base64) or file (a path), and its license, author and source",
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "type": "string",
+          "description": "The WebP picture as base64 (at most 512 pixels a side and 64 KB)."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The path to the .webp, read into data by the tools."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its name in the credit line."
+        },
+        "author": {
+          "type": "string",
+          "description": "Who made it (credited under the figure)."
+        },
+        "license": {
+          "type": "string",
+          "description": "Its licence (credited under the figure)."
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "x-message": "a model's url is a web address (https://…): the credit links to it",
+          "description": "Where it comes from: a web address (http or https), which the credit links to."
+        },
+        "source": {
+          "enum": ["photo", "scan", "made", "ai"],
+          "description": "Where it comes from: a photograph, a scan, made by the author (drawn, or by the author's own code), or made by AI."
+        },
+        "modified": {
+          "type": "boolean",
+          "description": "true when a tool changed the picture (resized, re-encoded): the credit says so."
         }
       }
     }

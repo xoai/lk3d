@@ -767,6 +767,17 @@ const MATERIALS = {
   water: [0.02, 0.08],
   gas: [0, 0.4, 0.3],
 };
+// materials drawn by the detail add-on (dist/lk3d-detail.min.js), and what the core alone draws for each: a core
+// material, and an opacity when the part gives none (gel: a see-through membrane)
+const MATERIAL_FALLBACK = {
+  'brushed-metal': ['metal'],
+  polished: ['metal'],
+  coated: ['paint'],
+  gel: ['membrane', 0.5],
+  clear: ['glass'],
+};
+// shapes the detail add-on builds: without it a scene with one is refused, naming it (as a model without its add-on)
+const ADDON_SHAPES = ['hull'];
 // fine surface detail drawn by the studio look (WebGL 2), in the part's own coordinates: kind, and its default scale
 // (bumps per unit) and strength
 const SURFACES = { brushed: [1, 40], knurl: [2, 60], ribs: [3, 80], grain: [4, 6], skin: [5, 30], cast: [6, 25] };
@@ -1113,5 +1124,7 @@ export {
   isClosed,
   bounds,
   MATERIALS,
+  MATERIAL_FALLBACK,
+  ADDON_SHAPES,
   SURFACES,
 };

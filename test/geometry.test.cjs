@@ -216,3 +216,97 @@ test("flow streaks placed on the GPU are where flow.js places them: the shader's
     assert.ok(worst < 1e-4, `closed ${closed}: the GPU's placing is off by ${worst}`);
   }
 });
+
+test('realism (0.9.0): validate refuses each planted mistake in the new fields, and passes them right', () => {
+  const { validate } = require('../src/validate.js');
+  // a 1 × 1 lossless WebP, and a WebP header saying width × height (its pixels after the header not real)
+  const pixel = 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+  const sized = (w, h, pad = 0) => {
+    const body = Buffer.alloc(13);
+    body[0] = 0x2f;
+    body.writeUInt32LE(((w - 1) | ((h - 1) << 14) | (1 << 28)) >>> 0, 1);
+    const chunk = Buffer.concat([Buffer.from('VP8L'), Buffer.from([13, 0, 0, 0]), body, Buffer.alloc(1 + pad)]);
+    const riff = Buffer.alloc(12);
+    riff.write('RIFF');
+    riff.writeUInt32LE(4 + chunk.length, 4);
+    riff.write('WEBP', 8);
+    return Buffer.concat([riff, chunk]).toString('base64');
+  };
+  const tex = (data = pixel, more = {}) => ({ data, license: 'CC0', author: 'lk3d', source: 'made', ...more });
+  const scene = (shape, more = {}) => ({ parts: [{ id: 'a', color: '#888888', shapes: [shape] }], ...more });
+  const box = (more, top) => scene({ box: [1, 1, 1], ...more }, top);
+  const said = (s) =>
+    validate(s)
+      .map((p) => `${p.path}: ${p.message}`)
+      .join('\n');
+  const good = {
+    parts: [
+      {
+        id: 'a',
+        material: 'brushed-metal',
+        axis: 'y',
+        shapes: [{ box: [1, 1, 1], bevel: 0.1, seams: { rings: [0], meridians: 4, pen: true } }],
+      },
+      { id: 'b', material: 'gel', opacity: 0.6, subsurface: '#ff8080', refract: 0.5, shapes: [{ sphere: 1 }] },
+      {
+        id: 'c',
+        material: 'coated',
+        coat: 0.5,
+        emit: 2,
+        shapes: [
+          {
+            hull: [
+              [-1, 0, 0, 0],
+              [0, 0.5, -0.5, 0.4],
+              [1, 0, 0, 0],
+            ],
+            window: { x: [-0.2, 0.2], angle: [0, 60] },
+          },
+        ],
+      },
+      {
+        id: 'd',
+        material: 'clear',
+        shapes: [{ box: [1, 1, 1], texture: { name: 't', project: 'box' }, shade: { colors: ['#000000', '#ffffff'] } }],
+      },
+    ],
+    textures: { t: tex() },
+    models: { m: { data: '', source: 'scan', modified: true } },
+    env: 'bright',
+    exposure: 1.5,
+  };
+  assert.equal(said(good), '');
+  const cases = [
+    [box({ bevel: 0 }), /bevel/],
+    [scene({ sphere: 1, bevel: 0.1 }), /bevel is for a box or an extrude/],
+    [box({ window: { x: [0, 1], angle: [0, 1] } }), /window and pane are for a hull/],
+    [scene({ hull: [[0, 1, 0]] }), /hull/],
+    [
+      scene({
+        hull: [
+          [0, 1, 0, -1],
+          [1, 0, 0, 0],
+        ],
+      }),
+      /hull\[0\]/,
+    ],
+    [box({ seams: { rings: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], meridians: 8 } }), /17 seams/],
+    [box({ seams: { colour: 1 } }), /colour/],
+    [box({ shade: { colors: ['#000000'] } }), /shade/],
+    [box({ texture: { name: 't', project: 'sphere' } }, { textures: { t: tex() } }), /project/],
+    [box({ texture: { name: 'nope', project: 'box' } }), /nope.*not under the scene's textures/],
+    [box({}, { textures: { t: tex(sized(513, 8)) } }), /textures\.t\.data.*513 × 8 pixels/],
+    [box({}, { textures: { t: tex(sized(8, 8, 70 * 1024)) } }), /textures\.t\.data.*at most 64 KB/],
+    [box({}, { textures: { t: tex('aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gd29ybGQ=') } }), /not a WebP/],
+    [box({}, { textures: { t: tex(pixel, { source: 'dataset' }) } }), /textures\.t\.source/],
+    [box({}, { textures: { t: { data: pixel } } }), /textures\.t/],
+    [box({}, { models: { m: { data: '', source: 'photo' } } }), /models\.m\.source/],
+    [{ parts: [{ id: 'a', material: 'paint', refract: 1, shapes: [{ sphere: 1 }] }] }, /glass, clear, gel/],
+    [{ parts: [{ id: 'a', emit: 5, shapes: [{ sphere: 1 }] }] }, /emit/],
+    [box({}, { exposure: 3 }), /exposure/],
+    [box({}, { env: 'dazzling' }), /env/],
+  ];
+  for (const [s, pattern] of cases) assert.match(said(s), pattern, JSON.stringify(s).slice(0, 160));
+  assert.equal(said(box({ seams: { rings: Array.from({ length: 16 }, (_, k) => k / 20) } })), '', '16 seams pass');
+  assert.equal(said(box({}, { textures: { t: tex(sized(512, 512)) } })), '', 'a 512 px WebP passes');
+});

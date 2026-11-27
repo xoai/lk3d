@@ -1050,7 +1050,14 @@ function build(spec, quality, max, partMax) {
           for (const m of matrices) mesh.add(built.mesh, m);
           local = M.invert(matrices[0]);
         }
-        batches.push({ mesh, placements: whole ? matrices : [M.id()], drawsEdges, detailShape: shape, local });
+        batches.push({
+          mesh,
+          placements: whole ? matrices : [M.id()],
+          drawsEdges,
+          detailShape: shape,
+          local,
+          textures: spec.textures,
+        });
         continue;
       }
       // copies are drawn by the GPU only when each is a rotation and a uniform scale (its shader turns normals by the

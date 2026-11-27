@@ -83,6 +83,18 @@ A Draco-compressed file (scans often are) is first decompressed, e.g. with
 each skinned vertex moved by its joints and the skin dropped, since lk3d draws a skinned mesh in its bind pose, often at
 the wrong size or turned away. lessonkit's `./lk model add` does all three.
 
+## Small textures on generated shapes (lk3d 0.9.0, the detail add-on)
+
+A scene's `textures` are small pictures by name, credited as models are: `{ data | file, title, author, license, url,
+source, modified }`, with `source` one of `photo`, `scan`, `made` (drawn, or made by the author's own code) or `ai`.
+Each is a WebP of at most 512 pixels a side and 64 KB (`lk3d check` refuses larger, and anything not a WebP). A shape
+takes one with `texture: { name, project, axis, scale, strength }`, laid on in the shape's own frame: `project` is
+`plane` (along `axis`), `cylinder` (round `axis`) or `box` (each face by its own direction); `scale` is how often it
+repeats over one scene unit, `strength` how much of it shows over the part's colour. Only the studio look draws it, once
+it is decoded (off the main thread, as a model's maps are; `fig.ready` waits for it): every other look, and studio
+before then or when the picture cannot be read, shows the part's `color`, which such a part must have (`lk3d check`,
+L1).
+
 ## Where a model comes from
 
 `source` says how faithful it is: `scan` (a scan of a real specimen), `dataset` (a scientific dataset), `artist` (an

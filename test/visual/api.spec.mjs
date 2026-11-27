@@ -3686,3 +3686,42 @@ test('the credit under a figure names its models, textures and atom blocks in th
     '© xoai, CC BY 4.0. Surface pictures: Scales, A, CC0 (a photograph); Grain, A, CC0, modified (made by the author)',
   );
 });
+
+test("a texture that cannot be decoded leaves its part's colour, and the figure still becomes ready", async ({
+  page,
+}) => {
+  await page.addScriptTag({ url: '/dist/lk3d-detail.min.js' });
+  await page.evaluate(pixelAt);
+  const r = await page.evaluate(async () => {
+    const tile = (texture) => ({
+      view: { yaw: 0, pitch: 0 },
+      // (the header of a WebP, and no picture after it that a browser can decode)
+      textures: {
+        t: {
+          data: 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEP//////////AA==',
+          license: 'CC0',
+          author: 'a',
+          source: 'made',
+        },
+      },
+      parts: [
+        {
+          id: 'b',
+          color: '#c04040',
+          shapes: [{ box: [1, 1, 1], ...(texture ? { texture: { name: 't', project: 'box' } } : {}) }],
+        },
+      ],
+    });
+    window.scene = tile(false);
+    let fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    const without = window.pixelAt(fig, [0, 0, 0.5]);
+    window.scene = tile(true);
+    fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    return { without, with: window.pixelAt(fig, [0, 0, 0.5]), pending: fig.stats().textures, detail: !!LK3D.detail };
+  });
+  expect(r.detail).toBe(true);
+  expect(Math.abs(r.with - r.without)).toBeLessThanOrEqual(2);
+  expect(r.pending).toBe(0);
+});

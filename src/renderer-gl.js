@@ -932,7 +932,7 @@ function glRenderer(gl, scene, options = {}) {
     edges,
     placesFlow,
     get pending() {
-      return pending;
+      return pending + (gl.lk3dPending | 0); // (and the textures the detail add-on is still decoding)
     },
     setAO,
     draw(frame) {
@@ -1012,7 +1012,8 @@ function glRenderer(gl, scene, options = {}) {
           const perBatch = detailGiven() && detailGiven().perBatch;
           for (const batch of part.batches) {
             bindBatch(prog, batch);
-            if (perBatch) perBatch(gl, prog, batch, part); // (each batch: one with seams sets them, any other clears them)
+            // (each batch: one with seams or a texture sets them, any other clears them; a texture decoded later redraws)
+            if (perBatch) perBatch(gl, prog, batch, part, options.onTexture);
             if (cull && batch.mesh.twoSided) {
               gl.disable(gl.CULL_FACE);
               drawBatch(batch);

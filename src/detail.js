@@ -76,6 +76,7 @@ export const lookGaps = (/** @type {Record<string, Record<string, string>>} */ t
 // uLocal from the batch's coordinates to that frame; seam() is how much of a groove a fragment is in (0 to 1)
 const MATERIAL = `uniform vec4 uDet; uniform vec3 uAxis; uniform vec4 uSub;
 uniform vec4 uSeam[16]; uniform vec4 uSeamW; uniform mat4 uLocal;
+uniform sampler2D uTexD; uniform vec4 uTexP;
 float seam() {
   if (uSeamW.z < 0.5) return 0.0;
   vec3 p = (uLocal * vec4(vO, 1.0)).xyz;
@@ -108,6 +109,17 @@ if (uDet.x > 0.5) {
   } else if (k > 3.5 && k < 4.5) {
     al = mix(al, 1.0, pow(1.0 - NoV, 3.0) * 0.6);
   }
+}
+// a texture projected in the shape's own frame (uTexP: 1 plane, 2 cylinder, 3 box; its axis; repeats a unit; strength),
+// in place of the part's colour where it shows
+if (uTexP.x > 0.5) {
+  vec3 q = (uLocal * vec4(vO, 1.0)).xyz, n = abs(normalize(cross(dFdx(q), dFdy(q))));
+  int ax = int(uTexP.y + 0.5);
+  if (uTexP.x > 2.5) ax = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
+  vec3 rr = ax == 0 ? q.yzx : ax == 1 ? q.zxy : q;
+  vec2 uv = uTexP.x > 1.5 && uTexP.x < 2.5 ? vec2(atan(rr.x, rr.y) / 6.28318 * 4.0, rr.z) : rr.xy;
+  vec3 t = toLinear(texture2D(uTexD, uv * uTexP.z).rgb);
+  col *= mix(vec3(1.0), t / max(toLinear(C), vec3(0.02)), uTexP.w);
 }
 col *= 1.0 - clamp(0.35 + uSeamW.y * 15.0, 0.35, 0.75) * seam();
 if (uSub.w > 0.5) col += toLinear(uSub.rgb) * (0.18 * max(0.0, 0.6 - NoL) + 0.6 * pow(max(dot(V, -L), 0.0), 4.0) * (1.0 - NoV)) * sh * uExposure;
@@ -415,6 +427,42 @@ export function seamPlanes(/** @type {any} */ spec) {
   return planes.slice(0, 16);
 }
 
+// A scene's texture as a WebGL texture, decoded off the main thread once for each context (createImageBitmap, as a
+// model's maps are); null until it is ready, and for good if it cannot be decoded (the part's colour then shows)
+const decoded = new WeakMap();
+function texture(
+  /** @type {WebGLRenderingContext} */ gl,
+  /** @type {string} */ name,
+  /** @type {any} */ given,
+  /** @type {() => void} */ redraw,
+) {
+  if (!given || typeof given.data !== 'string' || typeof createImageBitmap !== 'function') return null;
+  const mine = decoded.get(gl) || new Map();
+  decoded.set(gl, mine);
+  if (mine.has(name)) return mine.get(name);
+  mine.set(name, null);
+  const g = /** @type {any} */ (gl);
+  g.lk3dPending = (g.lk3dPending | 0) + 1; // (fig.ready waits for it, as for a model's maps)
+  const bytes = Uint8Array.from(atob(given.data), (c) => c.charCodeAt(0));
+  createImageBitmap(new Blob([bytes], { type: 'image/webp' }))
+    .then((bitmap) => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      mine.set(name, tex);
+    })
+    .catch(() => {}) // (not a picture it can read: the part keeps its colour)
+    .finally(() => {
+      g.lk3dPending--;
+      if (redraw) redraw();
+    });
+  return null;
+}
+
 /** @param {any} builders the core's builders (Mesh, M, SHAPES) @returns {Record<string, any>} what the add-on adds */
 export function make(builders) {
   const axes = { x: 0, y: 1, z: 2 },
@@ -441,8 +489,32 @@ export function make(builders) {
     slots: { material: MATERIAL, light: LIGHT, pen: PEN, ink: INK, env: ENV },
     env: { bright: BRIGHT },
     // a batch's seams (a shape with seams is a batch of its own, out of the groups), or none
-    perBatch(/** @type {WebGLRenderingContext} */ gl, /** @type {any} */ prog, /** @type {any} */ batch) {
+    perBatch(
+      /** @type {WebGLRenderingContext} */ gl,
+      /** @type {any} */ prog,
+      /** @type {any} */ batch,
+      /** @type {any} */ part,
+      /** @type {() => void} */ redraw,
+    ) {
       const u = prog.uniforms;
+      if (u.uTexP) {
+        const t = batch.detailShape && batch.detailShape.texture,
+          ready = t && texture(gl, t.name, batch.textures && batch.textures[t.name], redraw);
+        gl.uniform4f(
+          u.uTexP,
+          ready ? { plane: 1, cylinder: 2, box: 3 }[t.project] || 0 : 0,
+          axes[t?.axis || 'z'] ?? 2,
+          t?.scale ?? 1,
+          t?.strength ?? 1,
+        );
+        if (ready) {
+          gl.activeTexture(gl.TEXTURE7);
+          gl.bindTexture(gl.TEXTURE_2D, ready);
+          gl.uniform1i(u.uTexD, 7);
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        if (ready && u.uLocal) gl.uniformMatrix4fv(u.uLocal, false, batch.local);
+      }
       if (!u.uSeamW) return;
       const spec = batch.detailShape && batch.detailShape.seams,
         planes = spec ? seamPlanes(spec) : [];
@@ -462,6 +534,9 @@ export function make(builders) {
     // a part's kind, coat, axis (in the world: its matrix's column) and subsurface colour, before it is drawn
     perPart(/** @type {WebGLRenderingContext} */ gl, /** @type {any} */ prog, /** @type {any} */ part) {
       const u = prog.uniforms;
+      // (the texture's sampler on a unit of its own, always: left on unit 0 it would meet the shadow map's depth texture,
+      // and WebGL would refuse every draw)
+      if (u.uTexD) gl.uniform1i(u.uTexD, 7);
       if (!u.uDet) return;
       const a = axes[part.axis] || 0;
       gl.uniform4f(u.uDet, KIND[part.material] || 0, part.coat ?? 1, a, 0);

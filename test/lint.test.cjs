@@ -634,3 +634,17 @@ test('L4: a studioColor far from its color (ΔE over 40) warns; a near one does 
   assert.match(far[0].message, /ΔE \d+/);
   assert.deepEqual(one('#d08a3a', '#d49444'), []);
 });
+
+test('L1: a texture on a part with no color is an error naming the part', () => {
+  const texture = {
+    t: { data: 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', license: 'CC0', author: 'a', source: 'made' },
+  };
+  const scene = (color) => ({
+    textures: texture,
+    parts: [
+      { id: 'tile', ...(color ? { color } : {}), shapes: [{ box: [1, 1, 1], texture: { name: 't', project: 'box' } }] },
+    ],
+  });
+  assert.ok(lint(scene()).problems.some((p) => p.path === 'parts[0]' && /texture but no color/.test(p.message)));
+  assert.ok(!lint(scene('#8a9a6a')).problems.some((p) => /texture/.test(p.message)));
+});

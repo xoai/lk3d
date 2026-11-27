@@ -583,6 +583,15 @@ export function lint(scene, options = {}) {
         });
     }),
   );
+  // L1: a texture on a part with no color: every look but studio, and studio until the texture is decoded, show the
+  // part's colour, so it must have one
+  (scene.parts || []).forEach((part, i) => {
+    if (part && !part.color && (part.shapes || []).some((shape) => shape && shape.texture))
+      problems.push({
+        path: `parts[${i}]`,
+        message: `${part.id} has a texture but no color: the drawn looks, and studio until the picture is decoded, show its color; give it the texture's main colour`,
+      });
+  });
   // L4 (a warning): a studioColor far from the part's color (ΔE over 40, lightness counted): the studio look shows
   // another part than the pen and ink looks do
   (scene.parts || []).forEach((part, i) => {

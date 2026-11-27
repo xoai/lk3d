@@ -41,6 +41,10 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
 - **L6**: `lk3d render` warns of a studio picture whose model is more than 35 % near black, in its output and in
   `render.json`'s `warnings`. **The phone bench** loads the add-ons, draws the materials board and a gel scene in
   studio, compares with another engine (`BASE=`) and reports GPU time where the browser can measure it.
+- **Textures**: small WebP pictures (`textures`, at most 512 px and 64 KB, each credited) laid on a shape in its own
+  frame (`texture: { name, project: plane | cylinder | box, axis, scale, strength }`), drawn by the studio look once
+  decoded off the main thread (`fig.ready` waits for them); every other look, and a picture that cannot be read, show
+  the part's `color`. `lk3d check` refuses a texture on a part with no `color` (L1).
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.

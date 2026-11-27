@@ -108,7 +108,15 @@ soft wash (only the page's `glow` gives a part its full colour) and shows a halo
   coordinates bends the normals through its screen derivatives; parts without a surface pay nothing.
 - **Glass that bends the light**: `refract: 1` on a `material: 'glass'` part (0 to 2; a lens 1, a bulb 0.6). The
   picture behind the glass is copied once per frame and sampled where the surface sends it.
-- **Environments**: `env: 'studio'` (default), `'warm'` or `'night'` (a dim, cool sky).
+- **Environments**: `env: 'studio'` (default), `'warm'` or `'night'` (a dim, cool sky), and with the detail add-on
+  `'bright'` (a pale cyclorama for light pages; without the add-on, `studio`).
+- **With the detail add-on** (lessonkit's pages load it on every 3D page) the studio look also has rectangular
+  softboxes with sharper edges (so polished and clear parts show window-like highlights), a rim light from behind and
+  above (specular and wrap only, no shadow), and a floor under the dark tones (a minimum of ambient light, so a lit part
+  does not sink into the dark). None of these adds a full-screen pass.
+- **`exposure`** (0.5 to 2, 1 by default): the studio picture brighter or darker, with or without the add-on.
+- **A dark muddle is said**: `lk3d render` warns when more than 35 % of a studio picture's model pixels are near black
+  (L6), in its output and in `render.json`; lessonkit's review sheet shows it beside the picture.
 
 The drawn look, WebGL 1 and the 2D fallback draw without these.
 

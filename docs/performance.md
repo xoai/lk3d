@@ -138,6 +138,26 @@ Pro laptop, Chrome, 24 November 2026:
 The add-on adds nothing measurable to a frame: a sequence moves parts by the same tracks as any motion, and its holds
 and the tour's dwells are waits on the clock, which draw nothing while nothing moves.
 
+## Realism's detail add-on (lk3d 0.9.0)
+
+The cost rule (lk3d-realism.md R5): with the core and `lk3d-detail.min.js`, the median frame (rAF to rAF) on the
+phone bench grows by at most 10 % against lk3d 0.7.0's `dist/lk3d.min.js` (`BASE=`), at 1×, 4× and 6× CPU, on the
+bench's scenes, the materials board in studio and a `gel` scene. Measured on 27 November 2026 (Apple M3 Pro, its own
+GPU through ANGLE Metal; `BASE=…/0.7.0/dist/lk3d.min.js RATES=1,4,6 node test/bench/phone.mjs`):
+
+| Scene                                        | Median frame, 0.7.0 → 0.9.0 with detail (1×, 4×, 6×) | GPU per frame, 0.7.0 → 0.9.0 (1×)        |
+| -------------------------------------------- | ---------------------------------------------------- | ---------------------------------------- |
+| generator, cell, engine, solar, molecules    | 16.7 → 16.7 ms at each rate (0 %)                    | within noise (0.95 to 2.9 ms either way) |
+| materials (studio)                           | 16.7 → 16.7 ms at each rate (0 %)                    | 1.55 → 3.14 ms                           |
+| gel (studio, see-through bell, 12 lit beads) | 16.7 → 16.7 ms at each rate (0 %)                    | 1.06 → 2.15 ms                           |
+
+So the rule holds: no frame came late at 6× CPU. What this cannot prove: the median here is held at the screen's
+refresh (16.7 ms), so growth under a frame does not show; and the GPU is the laptop's, not a phone's. The GPU time,
+reported where `EXT_disjoint_timer_query_webgl2` exists and never gated, is where the new shading shows: about twice
+the time for the materials and gel scenes, about 1 to 1.6 ms a frame more, which a phone's GPU will feel more. The
+phone bench proves CPU cost only; a real low-end phone is the measure still to take ("Devices still to measure").
+Nothing new runs on the CPU per frame: the add-on's work is in the shaders and in building shapes once.
+
 ## Many parts
 
 How far lk3d scales with the number of parts, measured with `node lessonkit/js/bench.cjs`: n small assemblies on a

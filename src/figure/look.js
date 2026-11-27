@@ -5,6 +5,7 @@
 import { norm, rgb } from '../math.js';
 import LK3D from '../namespace.js';
 import { ENV_FALLBACK } from '../renderer-gl.js';
+import { detailGiven } from '../geometry.js';
 
 // the sun: one light for every look, for shading and for shadows alike, fixed in the scene (it stays where it is as the
 // reader turns the model, as a real one would): high, from the right and in front of the usual first view, so it also
@@ -163,7 +164,10 @@ export function makeLook(c) {
         ? 'transparent'
         : theme
           ? theme.bg
-          : (style === 'studio' && c.spec_.env && (BGS[c.spec_.env] || BGS[ENV_FALLBACK[c.spec_.env]])) || base.bg;
+          : (style === 'studio' &&
+              c.spec_.env &&
+              (BGS[c.spec_.env] || detailGiven()?.env?.[c.spec_.env]?.bg || BGS[ENV_FALLBACK[c.spec_.env]])) ||
+            base.bg;
       c.stage_.dataset.look = style;
       if (theme) c.stage_.dataset.theme = themeName;
       else delete c.stage_.dataset.theme;

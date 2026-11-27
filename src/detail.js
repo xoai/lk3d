@@ -111,7 +111,42 @@ if (uDet.x > 0.5) {
 }
 col *= 1.0 - clamp(0.35 + uSeamW.y * 15.0, 0.35, 0.75) * seam();
 if (uSub.w > 0.5) col += toLinear(uSub.rgb) * (0.18 * max(0.0, 0.6 - NoL) + 0.6 * pow(max(dot(V, -L), 0.0), 4.0) * (1.0 - NoV)) * sh * uExposure;
+// a rim light from behind and above (specular and wrap, no shadow), and a floor under the dark tones: a minimum of
+// ambient light, so no lit part sinks into the dark
+{
+  vec3 Lr = normalize(-V + vec3(0.0, 0.9, 0.0));
+  float rim = pow(1.0 - NoV, 3.0) * max(dot(N, Lr) + 0.3, 0.0) / 1.3;
+  col += (F0 + diffC * 0.5) * rim * 0.9 * uExposure;
+  col = max(col, diffC * 0.25 * ao * uExposure);
+}
 `;
+// the studio environment (env and prefilter shaders): rectangular softboxes with sharper edges in place of the round
+// ones, so that polished and clear parts show window-like highlights; a pale cyclorama for env: 'bright' (a light sky)
+const ENV = `
+float softbox(vec3 R, vec3 D, vec2 hs) {
+  float f = dot(R, D);
+  if (f <= 0.0) return 0.0;
+  vec3 r = normalize(cross(D, vec3(0.0, 1.0, 0.0))), u = cross(r, D);
+  vec2 p = abs(vec2(dot(R, r), dot(R, u)) / f);
+  return (1.0 - smoothstep(hs.x, hs.x * 1.08, p.x)) * (1.0 - smoothstep(hs.y, hs.y * 1.08, p.y));
+}
+vec3 studioBoxes(vec3 R) {
+  float pale = step(0.5, uSky.g);
+  vec3 c = mix(uSky * mix(0.075, 0.72, pale), uSky, smoothstep(-0.05, 0.85, R.y));
+  c += uKey * softbox(R, normalize(vec3(-0.55, 0.55, 0.65)), vec2(0.36, 0.24));
+  c += uFill * softbox(R, normalize(vec3(0.75, 0.25, -0.45)), vec2(0.26, 0.18));
+  float hz = (R.y - 0.12) * 9.0; c += (uSky.r + uSky.g + uSky.b) * mix(1.29, 0.2, pale) * exp(-hz * hz);
+  return c;
+}
+#define studio studioBoxes
+`;
+// a pale cyclorama, its stage behind it, for light pages
+const BRIGHT = {
+  sky: [0.82, 0.84, 0.87],
+  key: [5.4, 5.3, 5.1],
+  fill: [2.2, 2.4, 2.6],
+  bg: 'radial-gradient(ellipse at 50% 35%, #f6f7f9 0%, #e6e8ec 70%, #d8dbe0 100%)',
+};
 // pen: polished one tone cooler; clear one fixed highlight stroke
 const PEN = `
 if (uSeamW.w > 0.5 && al > 0.99) col = mix(col, uColor, seam());
@@ -403,7 +438,8 @@ export function make(builders) {
   return {
     shapes,
     materials: MATERIALS,
-    slots: { material: MATERIAL, light: LIGHT, pen: PEN, ink: INK },
+    slots: { material: MATERIAL, light: LIGHT, pen: PEN, ink: INK, env: ENV },
+    env: { bright: BRIGHT },
     // a batch's seams (a shape with seams is a batch of its own, out of the groups), or none
     perBatch(/** @type {WebGLRenderingContext} */ gl, /** @type {any} */ prog, /** @type {any} */ batch) {
       const u = prog.uniforms;

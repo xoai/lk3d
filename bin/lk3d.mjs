@@ -304,7 +304,20 @@ if (pose === 'sequence') {
   }
 }
 for (let k = 0; k < 3; k++) await new Promise((resolve) => requestAnimationFrame(resolve));
-window.__ready = { errors, renderer: fig.renderer, words: fig.describe() };
+// L6: in the studio look, the share of the model's pixels (the canvas's opaque ones: the page shows through the rest)
+// that are near black
+let dark = null;
+if (query.get('look') === 'studio' && fig.renderer !== '2d') {
+  fig.drawNow();
+  const cv = document.querySelector('#g canvas[tabindex]'), gl = cv.getContext(fig.renderer === 'webgl2' ? 'webgl2' : 'webgl'),
+    px = new Uint8Array(cv.width * cv.height * 4);
+  gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let model = 0, black = 0;
+  for (let k = 0; k < px.length; k += 4)
+    if (px[k + 3] > 240) (model++, (0.2126 * px[k] + 0.7152 * px[k + 1] + 0.0722 * px[k + 2]) / px[k + 3] < 0.07 && black++);
+  dark = model ? black / model : 0;
+}
+window.__ready = { errors, renderer: fig.renderer, words: fig.describe(), dark };
 </script>`;
 
 // the engine render draws with, and its models add-on (a scene may draw glTF models): built from src/ now, in memory
@@ -482,6 +495,14 @@ async function render(scenePath) {
           png + ` (${result.renderer})` + (result.errors.length ? '  errors: ' + result.errors.join('; ') : ''),
         );
         errorCount += result.errors.length;
+        // L6 (a warning): a studio picture whose model is mostly near black reads as a dark muddle
+        const warnings =
+          result.dark > 0.35
+            ? [
+                `L6: ${Math.round(result.dark * 100)} % of the model's pixels are near black in the studio look: lighter colours, env: 'bright' or 'studio', or exposure`,
+              ]
+            : [];
+        for (const w of warnings) console.log(`warning: ${png}: ${w}`);
         const step = pose === 'step' ? data.steps[Number(picture.slice(4)) - 1] : null;
         pictures.push({
           png,
@@ -490,6 +511,7 @@ async function render(scenePath) {
           pose: step ? picture : pose === 'sequence' ? 'sequences' : pose,
           renderer: result.renderer,
           errors: result.errors,
+          warnings,
         });
       }
     // every part named by its id, at rest in the first look: the sheet's map of which part is which
@@ -504,7 +526,8 @@ async function render(scenePath) {
       pictures.unshift({ png, caption: 'the parts, by id' });
     }
     if (flag('sheet')) await contactSheet(browser, data, name, out, pictures);
-    // what was drawn, by what (WebGL 2, WebGL 1, or the 2D fallback), with each picture's errors: NAME-render.json, for
+    // what was drawn, by what (WebGL 2, WebGL 1, or the 2D fallback), with each picture's errors and warnings (L6):
+    // NAME-render.json, for
     // a tool that shows the pictures (lessonkit's review sheet)
     fs.writeFileSync(
       path.join(out, `${name}-render.json`),
@@ -512,13 +535,14 @@ async function render(scenePath) {
         {
           pictures: pictures
             .filter((picture) => picture.look)
-            .map(({ png, caption, look, pose, renderer, errors }) => ({
+            .map(({ png, caption, look, pose, renderer, errors, warnings }) => ({
               file: path.basename(png),
               caption,
               look,
               pose,
               renderer,
               errors,
+              ...(warnings && warnings.length ? { warnings } : {}),
             })),
         },
         null,

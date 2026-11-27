@@ -35,6 +35,12 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   pen seams closer than 4 px at the first view warn, on a stage of `stageWidth` (640 by default; L3); a `studioColor`
   far from its `color` (ΔE over 40) warns (L4). The worked example's fan, the engine scene's and the pendulum's bobs
   had such pairs: their studio colours now keep their hue.
+- **The studio look, with the detail add-on**: rectangular softboxes with sharper edges, `env: 'bright'` (a pale
+  cyclorama for light pages), a rim light from behind and above, and a floor under the dark tones; no new full-screen
+  pass. lk3d's own image tests stay the core's alone; lessonkit's pages, which load the add-on, change in studio.
+- **L6**: `lk3d render` warns of a studio picture whose model is more than 35 % near black, in its output and in
+  `render.json`'s `warnings`. **The phone bench** loads the add-ons, draws the materials board and a gel scene in
+  studio, compares with another engine (`BASE=`) and reports GPU time where the browser can measure it.
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.

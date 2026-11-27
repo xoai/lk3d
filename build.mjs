@@ -43,7 +43,7 @@ export const MODELS_BUDGET_KB = 5,
   LIVE_BUDGET_KB = 4,
   STORY_BUDGET_KB = 5,
   // (realism's add-ons, each raised to its measured need as its code comes, to at most 9 and 6 KB: lk3d-realism.md R8)
-  DETAIL_BUDGET_KB = 3.8,
+  DETAIL_BUDGET_KB = 4.2,
   ATOMS_BUDGET_KB = 0.3;
 
 export const squeeze = (glsl) =>

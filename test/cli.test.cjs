@@ -323,3 +323,28 @@ test('a hull scene goes through the tools as lessonkit runs them (lint, place, m
     'a picture',
   );
 });
+
+test('L6: lk3d render warns of a studio picture whose model is mostly near black, on that picture only', () => {
+  const scene = {
+    env: 'night',
+    exposure: 0.5,
+    check: { float: true },
+    parts: [
+      { id: 'floor', material: 'matte', color: '#0a0a0a', at: [0, -0.1, 0], shapes: [{ box: [4, 0.2, 2] }] },
+      { id: 'block', material: 'matte', color: '#101010', at: [0, 0.5, 0], shapes: [{ box: [1.5, 1, 1] }] },
+    ],
+  };
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lk3d-l6-')),
+    r = run('render', tmp('l6.json', JSON.stringify(scene)), '--looks', 'pen,studio', '--poses', 'rest', '--out', out);
+  if (r.status !== 0 && /Playwright|browser/i.test(r.stdout + r.stderr)) return; // (no browser here)
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warning: .*L6: \d+ % of the model's pixels are near black/);
+  const { pictures } = JSON.parse(fs.readFileSync(path.join(out, 'l6-render.json'), 'utf8'));
+  assert.deepEqual(
+    pictures.map((p) => [p.look, (p.warnings || []).length]),
+    [
+      ['pen', 0],
+      ['studio', 1],
+    ],
+  );
+});

@@ -23,6 +23,12 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   membranes and gel. Each reads in pen and ink: polished a tone cooler, clear with one highlight stroke, gel and clear
   without ink's hatching. A glTF model's `emissiveFactor` gives its part an `emit`, and `KHR_materials_clearcoat`
   makes it `coated`. `lk3d check` refuses `emit` under opacity 0.2, and `gel` or `clear` at opacity 1 (L5).
+- **Realism's shapes**, drawn by the detail add-on: `hull` (one closed body along x from rows of
+  `[x, top, bottom, half-width]`, with no seam between its halves; `smooth`, `seg`; a `window` with its `pane`),
+  `bevel` on `box` and `extrude` (rounded edges whose middles the pen look draws as the sharp edges were) and `shade`
+  (colour along a shape's axis). The tools (`lk3d check`, `lint`, `place`, `measure`, `export`) build them as a page
+  with the add-on draws them. **`lk3d render` loads the detail add-on**, as lessonkit's pages do; `--core-only` draws
+  with the core alone, and a scene it refuses is said at once, with no picture.
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.

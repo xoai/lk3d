@@ -1,0 +1,45 @@
+{
+  "lk3d": 1,
+  "title": "A hull with a window (realism, lk3d 0.9.0)",
+  "scale": { "note": "not to scale" },
+  "view": { "yaw": -30, "pitch": 15 },
+  "check": { "float": true, "allow": [["body", "inside"], ["pane", "inside"], ["pane", "body"]] },
+  "parts": [
+    { "id": "floor", "name": "Floor", "material": "matte", "color": "#8a8f96", "at": [0, -0.1, 0], "shapes": [{ "box": [6, 0.2, 2.6] }] },
+    {
+      "id": "body",
+      "name": "Body",
+      "material": "skin",
+      "color": "#9aa4ae",
+      "at": [-0.6, 0.65, 0],
+      "shapes": [
+        {
+          "hull": [[-1.6, 0.05, 0.05, 0], [-1.2, 0.35, -0.3, 0.28], [-0.5, 0.55, -0.5, 0.42], [0.3, 0.55, -0.5, 0.4], [1, 0.35, -0.3, 0.25], [1.6, 0.05, 0.05, 0]],
+          "seg": 32,
+          "smooth": true,
+          "window": { "x": [-0.6, 0.4], "angle": [40, 110] },
+          "shade": { "along": "y", "colors": ["#2e3a46", "#c8d0d8"] }
+        }
+      ]
+    },
+    {
+      "id": "pane",
+      "name": "Window",
+      "material": "clear",
+      "opacity": 0.35,
+      "color": "#dceaf2",
+      "at": [-0.6, 0.65, 0],
+      "shapes": [
+        {
+          "hull": [[-1.6, 0.05, 0.05, 0], [-1.2, 0.35, -0.3, 0.28], [-0.5, 0.55, -0.5, 0.42], [0.3, 0.55, -0.5, 0.4], [1, 0.35, -0.3, 0.25], [1.6, 0.05, 0.05, 0]],
+          "seg": 32,
+          "smooth": true,
+          "window": { "x": [-0.6, 0.4], "angle": [40, 110] },
+          "pane": true
+        }
+      ]
+    },
+    { "id": "inside", "name": "Inside", "material": "paint", "color": "#c03030", "at": [-0.7, 0.6, 0.1], "shapes": [{ "sphere": 0.22 }] },
+    { "id": "block", "name": "Block", "material": "coated", "color": "#e8e8e4", "at": [1.9, 0.4, 0], "shapes": [{ "box": [0.8, 0.8, 0.8], "bevel": 0.1 }] }
+  ]
+}

@@ -45,9 +45,7 @@ let detailAddOn = null,
 /** @param {((builders: any) => any) | null} make */
 const useDetail = (make) => {
   detailMake = make;
-  detailAddOn = make
-    ? make({ Mesh, M, lathe, tube, sphere, cylinder, buildShape, rgb, MATERIALS, MATERIAL_FALLBACK })
-    : null;
+  detailAddOn = make ? make({ Mesh, M, SHAPES }) : null;
 };
 const detailGiven = () => detailAddOn;
 const detailMakeGiven = () => detailMake; // (for tests that give a stub and put the real one back)

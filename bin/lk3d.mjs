@@ -60,7 +60,7 @@ const USAGE = `usage: lk3d check scene.json [--json]
        lk3d place scene.json
        lk3d skill install [--to claude|codex|PATH] | lk3d skill pack [--out DIR]
        lk3d export scene.json [out.glb] [--animate] [--motion id=value,…]
-       lk3d render scene.json [--looks pen,ink,studio] [--poses rest,apart,cut,steps] [--theme NAME] [--ortho] [--width 640] [--out DIR] [--sheet] [--names]`;
+       lk3d render scene.json [--looks pen,ink,studio] [--poses rest,apart,cut,steps] [--theme NAME] [--ortho] [--width 640] [--out DIR] [--sheet] [--names] [--core-only]`;
 
 function load(scenePath) {
   const scene = JSON.parse(fs.readFileSync(scenePath, 'utf8'));
@@ -268,17 +268,24 @@ function check(scenePath) {
 // the page the pictures are drawn on: the built engine, the scene, a fixed width; window.__ready once it is complete
 const PAGE = `<!doctype html><meta charset="utf-8"><title>lk3d render</title>
 <style>body{margin:0;background:#fff;font-family:system-ui,sans-serif}#g{width:WIDTHpx}.lk3d{margin:0}.lk3d-hint{display:none}</style>
-<div id="g"></div><script src="/lk3d.min.js"></script><script src="/lk3d-models.min.js"></script><script src="/lk3d-story.min.js"></script><script type="module">
+<div id="g"></div><script src="/lk3d.min.js"></script><script src="/lk3d-models.min.js"></script><script src="/lk3d-story.min.js"></script><script src="/lk3d-detail.min.js"></script><script type="module">
 const query = new URLSearchParams(location.search), scene = await (await fetch('/scene.json')).json(), errors = [];
 window.addEventListener('error', (e) => errors.push(String(e.message)));
 if (query.get('ortho')) scene.view = { ...scene.view, projection: 'ortho' };
 const names = !!query.get('names'); // (every part labelled with its id: the contact sheet's map of the parts)
 if (names) for (const part of scene.parts || []) if (part && part.id) part.name = part.id;
 const pose = query.get('pose');
-const fig = LK3D.mount(document.getElementById('g'), scene, { controls: false, adaptive: false, locale: 'en',
-  style: query.get('look'), theme: query.get('theme') || undefined,
-  labels: names ? 'all' : pose === 'apart' ? 'auto' : pose === 'step' ? undefined : 'none',
-  step: -1 }); // (before the first step: a step is gone to below, as a picture)
+let fig;
+try {
+  fig = LK3D.mount(document.getElementById('g'), scene, { controls: false, adaptive: false, locale: 'en',
+    style: query.get('look'), theme: query.get('theme') || undefined,
+    labels: names ? 'all' : pose === 'apart' ? 'auto' : pose === 'step' ? undefined : 'none',
+    step: -1 }); // (before the first step: a step is gone to below, as a picture)
+} catch (e) {
+  // (refused: a shape whose add-on is not loaded, --core-only. Said, with nothing drawn, at once)
+  window.__ready = { errors: [String(e.message || e)], renderer: '', words: '' };
+  throw e;
+}
 await Promise.race([fig.ready, new Promise((resolve) => setTimeout(resolve, 30000))]);
 if (pose === 'apart') fig.set({ explode: 1 });
 if (pose === 'cut') fig.set({ cut: true });
@@ -305,18 +312,27 @@ window.__ready = { errors, renderer: fig.renderer, words: fig.describe() };
 // an installed package without its development tools, the bundles it shipped with (built from the same source when it
 // was packed)
 async function engineScript(models = false) {
-  const story = models === 'story';
+  const story = models === 'story',
+    detail = models === 'detail';
   try {
     const build = await import('../build.mjs');
     return await (story
       ? build.bundle('iife', build.STORY_ENTRY)
-      : models
-        ? build.bundle('iife', build.MODELS_ENTRY)
-        : build.bundle());
+      : detail
+        ? build.bundle('iife', build.DETAIL_ENTRY)
+        : models
+          ? build.bundle('iife', build.MODELS_ENTRY)
+          : build.bundle());
   } catch (error) {
     const shipped = path.join(
       ROOT,
-      story ? 'dist/lk3d-story.min.js' : models ? 'dist/lk3d-models.min.js' : 'dist/lk3d.min.js',
+      story
+        ? 'dist/lk3d-story.min.js'
+        : detail
+          ? 'dist/lk3d-detail.min.js'
+          : models
+            ? 'dist/lk3d-models.min.js'
+            : 'dist/lk3d.min.js',
     );
     if (error.code === 'ERR_MODULE_NOT_FOUND' && fs.existsSync(shipped)) return fs.readFileSync(shipped);
     throw new Error(`could not build the engine from src/ (${error.message.split('\n')[0]}): run npm install in lk3d`, {
@@ -379,6 +395,8 @@ async function render(scenePath) {
     models = await engineScript(true),
     // (the story add-on, for a scene with sequences: none for any other, which draws as it always did)
     story = sequenceList.length ? await engineScript('story') : '',
+    // (the detail add-on always, as lessonkit's pages load it: --core-only draws with the core alone, as before 0.9.0)
+    detail = flags['core-only'] ? '' : await engineScript('detail'),
     page = PAGE.replace('WIDTH', String(width));
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://x').pathname;
@@ -389,9 +407,11 @@ async function render(scenePath) {
           ? ['text/javascript', models]
           : pathname === '/lk3d-story.min.js'
             ? ['text/javascript', story]
-            : pathname === '/scene.json'
-              ? ['application/json', scene]
-              : ['text/html', page];
+            : pathname === '/lk3d-detail.min.js'
+              ? ['text/javascript', detail]
+              : pathname === '/scene.json'
+                ? ['application/json', scene]
+                : ['text/html', page];
     res.writeHead(200, { 'content-type': type });
     res.end(body);
   });
@@ -449,6 +469,12 @@ async function render(scenePath) {
         );
         const result = await (await tab.waitForFunction(() => window.__ready, null, { timeout: 60000 })).jsonValue();
         const png = path.join(out, `${name}-${look}-${picture}.png`);
+        if (!result.renderer) {
+          // (the scene refused before anything was drawn: said, and no picture)
+          console.error(`lk3d render: ${look} ${picture}: ${result.errors.join('; ')}`);
+          errorCount += result.errors.length;
+          continue;
+        }
         await tab.locator('.lk3d-stage').screenshot({ path: png });
         // (its alt text beside it: the figure in words, as a screen reader hears it there)
         fs.writeFileSync(png.replace(/\.png$/, '.txt'), result.words + '\n');

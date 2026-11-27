@@ -2031,11 +2031,11 @@ test('the detail add-on is given, not imported: without it a hull is refused by 
     G.useDetail((builders) => {
       given = builders;
       return {
-        shapes: { hull: (rows, shape, o) => builders.sphere(0.5, o) },
+        shapes: { hull: (rows, shape, o) => builders.SHAPES.sphere(0.5, {}, o) },
         materials: { gel: [0, 0.3, 0.6] },
       };
     });
-    assert.ok(given && given.Mesh && given.M && given.sphere, "make gets the core's builders");
+    assert.ok(given && given.Mesh && given.M && given.SHAPES, "make gets the core's builders");
     assert.equal(G.detailMissing(hull), null);
     assert.ok(LK3D.build(hull, 1).parts[0].triangleCount > 0, 'the stub builds the hull');
     assert.deepEqual(
@@ -2167,4 +2167,55 @@ test('the detail add-on says how each material and feature draws in every look, 
   assert.deepEqual(lookGaps(LOOKS), []);
   const planted = { ...LOOKS, polished: { ...LOOKS.polished, pen: undefined } };
   assert.deepEqual(lookGaps(planted), ['polished: pen']);
+});
+
+test('realism shapes: a hull, a bevelled box and a bevelled extrude are closed solids with outward faces and their volumes; a window is a hole its pane fills', () => {
+  const { isClosed } = require('../src/geometry.js');
+  // an ellipsoid as a hull (rows of its radii): its volume within the faceting of 4/3 π a b c
+  const rows = Array.from({ length: 41 }, (_, k) => {
+    const x = -1 + k / 20,
+      s = Math.sqrt(Math.max(0, 1 - x * x));
+    return [x, 0.5 * s, -0.5 * s, 0.4 * s];
+  });
+  const h = part([{ hull: rows, seg: 48 }]).g;
+  assert.ok(isClosed(h) && windingAgrees(h), 'the hull: closed, faces out');
+  const want = (4 / 3) * Math.PI * 1 * 0.5 * 0.4;
+  assert.ok(Math.abs(volume(h) - want) < want * 0.03, `the hull's volume ${volume(h)} against ${want}`);
+  // a box of 2 × 1 × 1.5 with edges rounded by r: the box less what rounding takes off its edges and corners
+  const r = 0.1,
+    b = part([{ box: [2, 1, 1.5], bevel: r }]).g,
+    full = 3,
+    edgeLoss = (4 - Math.PI) * r * r * (2 + 1 + 1.5 - 6 * r),
+    cornerLoss = 8 * (r ** 3 - (Math.PI / 6) * r ** 3);
+  assert.ok(isClosed(b) && windingAgrees(b), 'the bevelled box: closed, faces out');
+  assert.ok(Math.abs(volume(b) - (full - edgeLoss - cornerLoss)) < 0.01, `the bevelled box's volume ${volume(b)}`);
+  // an extruded square with rounded rims: closed, and less than the sharp one
+  const outline = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    e = part([{ extrude: { outline, depth: 0.5 }, bevel: 0.1 }]).g;
+  assert.ok(isClosed(e) && windingAgrees(e), 'the bevelled extrude: closed, faces out');
+  assert.ok(volume(e) < 0.5 && volume(e) > 0.5 - 4 * 0.1 * 0.1 * 2, `the bevelled extrude's volume ${volume(e)}`);
+  // a window: the hull with a hole, and the pane alone; together they make up the closed hull
+  const win = { x: [-0.3, 0.3], angle: [30, 90] },
+    holed = part([{ hull: rows, seg: 48, window: win }]),
+    pane = part([{ hull: rows, seg: 48, window: win, pane: true }]);
+  assert.ok(!isClosed(holed.g), 'the hull with a window is open');
+  assert.ok(pane.triangleCount > 0 && pane.triangleCount < holed.triangleCount / 4, 'the pane: a piece of the surface');
+});
+
+test("shade: vertex colours along a shape's own axis, from its first stop at the low end to its last at the high end, at the pen wash", () => {
+  const b = part([{ box: [1, 2, 1], at: [0, 5, 0], shade: { along: 'y', colors: ['#000000', '#ffffff'] } }]).batches[0]
+    .mesh;
+  const ys = [],
+    reds = [];
+  for (let k = 0; k < b.count; k++) (ys.push(b.positions[3 * k + 1]), reds.push(b.colors[4 * k]));
+  const low = ys.indexOf(Math.min(...ys)),
+    high = ys.indexOf(Math.max(...ys));
+  assert.equal(reds[low], 0, 'the low end: the first stop');
+  assert.equal(reds[high], 255, 'the high end: the last');
+  assert.equal(b.colors[3], Math.round((0.4 / 0.7) * 255), 'its alpha: the pen wash');
 });

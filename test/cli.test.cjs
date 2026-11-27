@@ -292,3 +292,34 @@ test('render: a step that plays a teardown is pictured where its play ends (apar
     ['off 0/1', 'off 1/1: Lid'],
   );
 });
+
+test('a hull scene goes through the tools as lessonkit runs them (lint, place, measure on stdin), and lk3d render draws it', () => {
+  const scene = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/visual/scenes/hull-window.json'), 'utf8')),
+    pipe = (script, input) =>
+      spawnSync(process.execPath, [path.join(ROOT, 'src', script)], { ...LIMIT, input: JSON.stringify(input) });
+  const linted = pipe('lint.js', scene);
+  assert.equal(linted.status, 0, linted.stdout + linted.stderr);
+  assert.match(linted.stdout.split('\n')[0], /"triangles":\d+/, 'its summary');
+  const placed = pipe('place.js', scene);
+  assert.equal(placed.status, 0, placed.stdout + placed.stderr);
+  const measured = pipe('measure.js', { scene, measures: { tall: { distance: ['floor', 'body'], along: 'y' } } });
+  assert.equal(measured.status, 0, measured.stdout + measured.stderr);
+  assert.ok(Number.isFinite(JSON.parse(measured.stdout).values.tall), measured.stdout);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lk3d-hull-')),
+    r = run(
+      'render',
+      path.join(ROOT, 'test/visual/scenes/hull-window.json'),
+      '--looks',
+      'pen',
+      '--poses',
+      'rest',
+      '--out',
+      out,
+    );
+  if (/no browser|install Playwright|Playwright/i.test(r.stdout + r.stderr) && r.status !== 0) return; // (no browser here)
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(
+    fs.readdirSync(out).some((f) => f.endsWith('.png')),
+    'a picture',
+  );
+});

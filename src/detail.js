@@ -105,11 +105,261 @@ if (uDet.x > 3.5) {
 }
 `;
 
-/** @param {any} builders the core's builders @returns {Record<string, any>} what the add-on adds */
+// ---- shapes (R3): a hull, a bevel on box and extrude, a shade on any shape; each in the shape's own frame
+const D2R = Math.PI / 180,
+  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  unit = (a) => {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : null;
+  };
+// a hull: one closed body along x, rows [x, top, bottom, half-width], each an ellipse round x (0°: the top, 90°: +z);
+// window {x, angle}: a hole through it (the pane, a shape of its own, is that piece alone)
+function hull(/** @type {any} */ B, /** @type {number[][]} */ rows, /** @type {any} */ shape, /** @type {any} */ o) {
+  const win = shape.window,
+    seg = shape.seg || Math.max(12, Math.round(48 * (o.q ?? 1))),
+    angles = new Set(Array.from({ length: seg }, (_, k) => (360 * k) / seg));
+  const at = (/** @type {number[][]} */ list, /** @type {number} */ x) => {
+    // (a row between two of a list: each number in proportion)
+    let k = 0;
+    while (k < list.length - 2 && list[k + 1][0] < x) k++;
+    const [a, b] = [list[k], list[k + 1]],
+      t = (x - a[0]) / (b[0] - a[0] || 1);
+    return a.map((v, j) => v + (b[j] - v) * t);
+  };
+  let profile = rows;
+  // smooth: a curve through the rows (Catmull-Rom, a few rows between each two given), not straight lines between them
+  if (shape.smooth && rows.length > 2) {
+    const steps = Math.max(2, Math.round(6 * (o.q ?? 1))),
+      row = (/** @type {number} */ k) => rows[Math.max(0, Math.min(rows.length - 1, k))];
+    profile = [];
+    for (let k = 0; k < rows.length - 1; k++)
+      for (let j = 0; j < steps; j++) {
+        const t = j / steps,
+          [p0, p1, p2, p3] = [row(k - 1), row(k), row(k + 1), row(k + 2)];
+        profile.push(
+          p1.map((v, i) => {
+            const c =
+              0.5 *
+              (2 * v +
+                (-p0[i] + p2[i]) * t +
+                (2 * p0[i] - 5 * v + 4 * p2[i] - p3[i]) * t * t +
+                (-p0[i] + 3 * v - 3 * p2[i] + p3[i]) * t * t * t);
+            return i === 3 ? Math.max(0, c) : c;
+          }),
+        );
+      }
+    profile.push(rows[rows.length - 1]);
+    // (the top kept above the bottom, a curve's overshoot between two close rows)
+    for (const r of profile) if (r[1] < r[2]) r[1] = r[2] = (r[1] + r[2]) / 2;
+  }
+  const given = profile;
+  if (win) {
+    for (const a of win.angle) angles.add(((a % 360) + 360) % 360);
+    profile = [
+      ...rows,
+      ...win.x.filter((x) => x > rows[0][0] && x < rows[rows.length - 1][0]).map((x) => at(given, x)),
+    ].sort((p, q) => p[0] - q[0]);
+  }
+  const ring = [...angles].sort((a, b) => a - b),
+    point = (/** @type {number[]} */ [x, top, bottom, half], /** @type {number} */ deg) => [
+      x,
+      (top + bottom) / 2 + ((top - bottom) / 2) * Math.cos(deg * D2R),
+      half * Math.sin(deg * D2R),
+    ],
+    mesh = new B.Mesh(),
+    ids = profile.map((row, i) =>
+      ring.map((deg) => {
+        const p = point(row, deg),
+          // (the normal across the ring and along the profile; at a point end, along x)
+          around = [0, (-(row[1] - row[2]) / 2) * Math.sin(deg * D2R), row[3] * Math.cos(deg * D2R)],
+          along = sub(
+            point(profile[Math.min(i + 1, profile.length - 1)], deg),
+            point(profile[Math.max(i - 1, 0)], deg),
+          ),
+          n = unit(cross(around, along)) || [i ? 1 : -1, 0, 0];
+        return mesh.vertex(p, n);
+      }),
+    );
+  const inWindow = (i, j) => {
+    if (!win) return false;
+    const x = (profile[i][0] + profile[i + 1][0]) / 2,
+      a = (ring[j] + (ring[j + 1] ?? ring[j] + 360)) / 2 / 1,
+      [from, to] = win.angle.map((v) => ((v % 360) + 360) % 360);
+    return x > win.x[0] && x < win.x[1] && (from <= to ? a > from && a < to : a > from || a < to);
+  };
+  for (let i = 0; i < profile.length - 1; i++)
+    for (let j = 0; j < ring.length; j++)
+      if (inWindow(i, j) === !!shape.pane) {
+        const k = (j + 1) % ring.length;
+        mesh.quad(ids[i][j], ids[i + 1][j], ids[i + 1][k], ids[i][k]);
+      }
+  return mesh;
+}
+// a box with rounded edges of radius r, in two or four segments (by quality): each face a grid whose borders, where it
+// meets the next face, run along the middle of the bevels; those borders are marked, so pen draws one line for each
+// edge of the sharp box
+function bevelBox(
+  /** @type {any} */ B,
+  /** @type {number[]} */ size,
+  /** @type {number} */ radius,
+  /** @type {any} */ o,
+) {
+  const h = size.map((v) => v / 2),
+    r = Math.min(radius, ...h.map((v) => v * 0.999)),
+    steps = (o.q ?? 1) >= 0.6 ? 2 : 1,
+    band = Array.from({ length: steps }, (_, j) => Math.tan(((j + 1) * 45 * D2R) / steps)),
+    samples = h.map((v) => [
+      ...band.map((t) => -(v - r) - r * t).reverse(),
+      -(v - r),
+      v - r,
+      ...band.map((t) => v - r + r * t),
+    ]),
+    mesh = new B.Mesh(),
+    marks = [];
+  for (let a = 0; a < 3; a++)
+    for (const s of [-1, 1]) {
+      const [b, c] = [(a + 1) % 3, (a + 2) % 3],
+        grid = samples[b].map((u) =>
+          samples[c].map((v) => {
+            const p = [0, 0, 0];
+            p[a] = s * h[a];
+            p[b] = u;
+            p[c] = v;
+            const q = p.map((x, i) => Math.max(-(h[i] - r), Math.min(h[i] - r, x))),
+              n = unit(sub(p, q)) || [0, 0, 0];
+            return mesh.vertex(
+              q.map((x, i) => x + r * n[i]),
+              n,
+            );
+          }),
+        );
+      const last = grid.length - 1,
+        end = grid[0].length - 1;
+      for (let i = 0; i < last; i++)
+        for (let j = 0; j < end; j++) mesh.quad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]);
+      for (let i = 0; i < last; i++) marks.push(grid[i][0], grid[i + 1][0], grid[i][end], grid[i + 1][end]);
+      for (let j = 0; j < end; j++) marks.push(grid[0][j], grid[0][j + 1], grid[last][j], grid[last][j + 1]);
+    }
+  mesh.marks = marks;
+  return mesh;
+}
+// an extrude whose two rims are rounded (radius r, two or four segments): the side wall, the rounded rims, and the caps
+// (the core's extrude of the outline drawn in by r, its caps alone); the rims' middle rows marked
+function bevelExtrude(
+  /** @type {any} */ B,
+  /** @type {any} */ value,
+  /** @type {number} */ radius,
+  /** @type {any} */ o,
+) {
+  let outline = value.outline;
+  const depth = value.depth ?? 0.2,
+    area = outline.reduce(
+      (sum, p, k) => sum + p[0] * outline[(k + 1) % outline.length][1] - outline[(k + 1) % outline.length][0] * p[1],
+      0,
+    );
+  if (area < 0) outline = outline.slice().reverse();
+  const n = outline.length,
+    r = Math.min(radius, depth * 0.499),
+    steps = (o.q ?? 1) >= 0.6 ? 4 : 2,
+    normal = (k) => {
+      const [a, b] = [outline[k], outline[(k + 1) % n]],
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+    },
+    // each corner drawn in by d, along the bisector of its two edges' outward normals (mitred)
+    inset = (d) =>
+      outline.map((p, k) => {
+        const [m1, m2] = [normal((k + n - 1) % n), normal(k)],
+          m = [m1[0] + m2[0], m1[1] + m2[1]],
+          l = Math.hypot(m[0], m[1]) || 1,
+          cos = (m[0] * m1[0] + m[1] * m1[1]) / l || 1;
+        return [p[0] - (m[0] / l) * (d / cos), p[1] - (m[1] / l) * (d / cos)];
+      }),
+    mesh = new B.Mesh(),
+    marks = [],
+    // the rows from the bottom cap's rim, round the bottom bevel, up the wall and round the top one: [inset, z, cos, sin]
+    rows = [
+      ...Array.from({ length: steps + 1 }, (_, k) => {
+        const f = (90 - (90 * k) / steps) * D2R;
+        return [r * (1 - Math.cos(f)), -depth / 2 + r - r * Math.sin(f), Math.cos(f), -Math.sin(f)];
+      }),
+      ...Array.from({ length: steps + 1 }, (_, k) => {
+        const f = ((90 * k) / steps) * D2R;
+        return [r * (1 - Math.cos(f)), depth / 2 - r + r * Math.sin(f), Math.cos(f), Math.sin(f)];
+      }),
+    ],
+    rings = rows.map(([d]) => inset(d));
+  for (let k = 0; k < n; k++) {
+    const e = normal(k),
+      ids = rows.map(([, z, c, s], i) =>
+        [k, (k + 1) % n].map((v) => mesh.vertex([rings[i][v][0], rings[i][v][1], z], [e[0] * c, e[1] * c, s])),
+      );
+    for (let i = 0; i < rows.length - 1; i++) mesh.quad(ids[i][0], ids[i][1], ids[i + 1][1], ids[i + 1][0]);
+    for (const i of [steps / 2, rows.length - 1 - steps / 2]) marks.push(ids[i][0], ids[i][1]);
+  }
+  // the caps: the core's extrude of the drawn-in outline, its top and bottom faces only
+  const caps = B.SHAPES.extrude({ outline: inset(r), depth }, {}, o),
+    map = new Map();
+  for (let t = 0; t < caps.indices.length; t += 3) {
+    const tri = [caps.indices[t], caps.indices[t + 1], caps.indices[t + 2]];
+    if (tri.some((v) => Math.abs(caps.normals[3 * v + 2]) < 0.5)) continue;
+    const [a, b, c] = tri.map((v) => {
+      if (!map.has(v))
+        map.set(v, mesh.vertex(caps.positions.slice(3 * v, 3 * v + 3), caps.normals.slice(3 * v, 3 * v + 3)));
+      return map.get(v);
+    });
+    mesh.triangle(a, b, c);
+  }
+  mesh.marks = marks;
+  return mesh;
+}
+// colour across a shape along one of its axes (2 to 4 stops, low end to high), as vertex colours; at the pen look's
+// wash (0.4 of the part's: the shaders draw a vertex colour at 0.7 of its alpha)
+function shade(/** @type {any} */ mesh, /** @type {any} */ spec) {
+  const axis = { x: 0, y: 1, z: 2 }[spec.along || 'y'],
+    stops = spec.colors.map((hex) =>
+      [1, 3, 5].map((k) => parseInt(hex.length === 4 ? hex[(k + 1) / 2].repeat(2) : hex.slice(k, k + 2), 16)),
+    ),
+    values = [];
+  for (let k = 0; k < mesh.count; k++) values.push(mesh.positions[3 * k + axis]);
+  const low = Math.min(...values),
+    span = Math.max(...values) - low || 1;
+  mesh.colors = [];
+  for (const v of values) {
+    const t = ((v - low) / span) * (stops.length - 1),
+      i = Math.min(stops.length - 2, Math.floor(t)),
+      f = t - i;
+    mesh.colors.push(
+      ...stops[i].map((c, j) => Math.round(c + (stops[i + 1][j] - c) * f)),
+      Math.round((0.4 / 0.7) * 255),
+    );
+  }
+  return mesh;
+}
+
+/** @param {any} builders the core's builders (Mesh, M, SHAPES) @returns {Record<string, any>} what the add-on adds */
 export function make(builders) {
-  void builders;
-  const axes = { x: 0, y: 1, z: 2 };
+  const axes = { x: 0, y: 1, z: 2 },
+    shapes = {
+      hull: (/** @type {any} */ rows, /** @type {any} */ shape, /** @type {any} */ o) => {
+        const mesh = hull(builders, rows, shape, o);
+        return shape.shade ? shade(mesh, shape.shade) : mesh;
+      },
+    };
+  // every core shape, with its bevel (box, extrude) and its shade
+  for (const [kind, build] of Object.entries(builders.SHAPES))
+    shapes[kind] = (/** @type {any} */ value, /** @type {any} */ shape, /** @type {any} */ o) => {
+      const mesh =
+        shape.bevel && kind === 'box'
+          ? bevelBox(builders, value, shape.bevel, o)
+          : shape.bevel && kind === 'extrude'
+            ? bevelExtrude(builders, value, shape.bevel, o)
+            : build(value, shape, o);
+      return shape.shade ? shade(mesh, shape.shade) : mesh;
+    };
   return {
+    shapes,
     materials: MATERIALS,
     slots: { material: MATERIAL, light: LIGHT, pen: PEN, ink: INK },
     // a part's kind, coat, axis (in the world: its matrix's column) and subsurface colour, before it is drawn

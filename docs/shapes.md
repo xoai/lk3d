@@ -28,6 +28,23 @@ brings in a glTF model instead ([models](models.md)).
 | ![blade](shapes/blade.png)         | `blade: {root, span, chord, tip, twist, thickness, camber, sweep}`                           | a twisted airfoil blade along y: fans, compressors, turbines (repeat it around x)                                                                                                                                   |                                                                      |
 | ![scatter](shapes/scatter.png)     | `scatter: {shape, n, within, avoid, size, seed}`                                             | copies of a shape at random places in a sphere, shell or box (avoiding regions): ribosomes, stars; drawn by instancing                                                                                              |                                                                      |
 
+## Realism's shapes and detail (lk3d 0.9.0, the detail add-on)
+
+These need `dist/lk3d-detail.min.js` (the ES module and the tools carry it). Each works in the shape's own frame: its
+coordinates before its `at`, `rot` and `scale`.
+
+- **`hull: [[x, top, bottom, half-width], …]`**: one closed body along x, each row a cross-section (its back at
+  `top`, its belly at `bottom`, `half-width` across in z), with no seam between upper and lower halves, as a fish's or
+  a submarine's body. `seg` (segments round, 48 by default), `smooth: true` (a curve through the rows, not straight
+  lines between them). **`window: {x: [a, b], angle: [from, to]}`** opens a hole (degrees round x, 0 at the top, 90
+  towards +z), its sides open; the same hull with `pane: true` is the window itself, a shape for a part of its own (a
+  `clear` one, say). Without the add-on a scene with a hull is refused, naming it.
+- **`bevel: r`** on a `box` or an `extrude`: its edges rounded to radius `r`, in two or four segments (by the device's
+  detail). The pen look draws one line along the middle of each bevel, where the sharp edge was. Without the add-on, a
+  sharp edge.
+- **`shade: {along: 'y', colors: [two to four]}`**: colour across the shape along one of its axes, from its low end to
+  its high end. In pen, at the part's wash; the part's `color` stays the 2D fallback's and the card's.
+
 ## Placing shapes
 
 Every shape also takes `at`, `rot` (degrees), `scale` (`[x, y, z]` or one number), `color` (its own colour over the

@@ -15,6 +15,8 @@ export interface Renderer {
   shadows?: boolean;
   parallel?: boolean;
   pending?: number;
+  /** WebGL: every program and the environment dropped, compiled again for the next picture (a late add-on) */
+  drop?(): void;
   draw(frame: any): boolean | void;
   prewarm?(): void;
   setAO(batch: any): void;
@@ -358,6 +360,8 @@ export interface Ctx {
   travel_(X: any, key: string, speed: number, t: number, dt: number, wrap?: number): boolean;
 
   // ---- look.js
+  /** the detail add-on joined after mount: materials refreshed, programs dropped, drawn again */
+  detailJoined_(): void;
   /** high contrast is on (prefers-contrast: more, or forced colours): gel and clear drawn opaque */
   contrast_: boolean;
   look_: any;

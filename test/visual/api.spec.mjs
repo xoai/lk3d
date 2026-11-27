@@ -3572,3 +3572,89 @@ test('high contrast: gel is drawn opaque while the setting is on, and see-throug
   expect(Math.abs(opaque - before)).toBeGreaterThan(5);
   expect(Math.abs(back - before)).toBeLessThanOrEqual(2);
 });
+
+// ---- realism (0.9.0): the core's hooks for the detail add-on, with a stub add-on given through LK3D.use
+const canvasHash = () => {
+  window.canvasHash = (fig) => {
+    fig.drawNow();
+    const cv = document.querySelector('#g canvas[tabindex]'),
+      gl = cv.getContext(fig.renderer === 'webgl2' ? 'webgl2' : 'webgl'),
+      px = new Uint8Array(cv.width * cv.height * 4);
+    gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let h = 0;
+    for (let k = 0; k < px.length; k++) h = (h * 31 + px[k]) | 0;
+    return h;
+  };
+};
+
+test('a detail add-on given after mount: the programs compiled again with its slots, and the figure redrawn by itself', async ({
+  page,
+}) => {
+  await page.evaluate(canvasHash);
+  const r = await page.evaluate(async () => {
+    window.scene = { parts: [{ id: 'b', material: 'polished', color: '#c0c0c0', shapes: [{ box: [1, 1, 1] }] }] };
+    const fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    const before = window.canvasHash(fig),
+      missing = fig.stats().missing;
+    let draws = 0;
+    for (const C of [WebGL2RenderingContext, WebGLRenderingContext])
+      for (const op of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+        const f = C.prototype[op];
+        if (f)
+          C.prototype[op] = function (...a) {
+            draws++;
+            return f.apply(this, a);
+          };
+      }
+    // (the stub darkens the studio look's colour by half: a picture that changes only if its slot reached the shader)
+    LK3D.use('detail', () => ({ slots: { light: 'col *= 0.5;' }, materials: { polished: [0.9, 0.08] } }));
+    await until(() => draws > 0); // (by itself: no drawNow until it has; compiling again may take a few frames)
+    return { before, after: window.canvasHash(fig), missing, now: fig.stats().missing, drew: draws > 0 };
+  });
+  expect(r.missing).toEqual(['detail']);
+  expect(r.now).toEqual([]);
+  expect(r.drew).toBe(true);
+  expect(r.after).not.toBe(r.before);
+});
+
+test('two parts of one shape, one coated and one paint, each draw their own material (never grouped together)', async ({
+  page,
+}) => {
+  await page.evaluate(pixelAt);
+  const r = await page.evaluate(async () => {
+    LK3D.use('detail', () => ({ materials: { coated: [0, 0.05, 0] } }));
+    const parts = (material) =>
+      Array.from({ length: 4 }, (_, k) => ({
+        id: 'p' + k,
+        material: k % 2 ? material : 'paint',
+        color: '#c04040',
+        at: [k * 1.2 - 1.8, 0, 0],
+        shapes: [{ sphere: 0.5 }],
+      }));
+    window.scene = { view: { yaw: 0, pitch: 0 }, parts: parts('coated') };
+    const fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    const at = (id) => window.pixelAt(fig, fig.parts.find((p) => p.id === id).center);
+    return { paint: at('p0'), coated: at('p1'), paint2: at('p2'), coated2: at('p3') };
+  });
+  expect(Math.abs(r.paint - r.coated)).toBeGreaterThan(3);
+  expect(Math.abs(r.coated - r.coated2)).toBeLessThanOrEqual(3);
+});
+
+test("a detail add-on given after mount draws env: 'bright' with its own environment, made again", async ({ page }) => {
+  await page.evaluate(canvasHash);
+  const r = await page.evaluate(async () => {
+    window.scene = {
+      env: 'bright',
+      parts: [{ id: 'b', material: 'metal', color: '#c0c0c0', shapes: [{ sphere: 0.8 }] }],
+    };
+    const fig = mountIt({ style: 'studio', adaptive: false });
+    await fig.ready;
+    const before = window.canvasHash(fig);
+    LK3D.use('detail', () => ({ env: { bright: { sky: [0.9, 0.9, 0.92], key: [6, 6, 6], fill: [3, 3, 3] } } }));
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    return { before, after: window.canvasHash(fig) };
+  });
+  expect(r.after).not.toBe(r.before);
+});

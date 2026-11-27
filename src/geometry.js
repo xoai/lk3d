@@ -1037,6 +1037,20 @@ function build(spec, quality, max, partMax) {
         batches.push({ mesh, placements: [M.id()], drawsEdges });
         continue;
       } // a textured model: a batch of its own
+      // a shape whose seams or texture the detail add-on draws: a batch of its own, out of the groups, its mesh kept in the
+      // shape's own frame (local: from what is drawn back to that frame; the identity when its copies are placed whole)
+      if (detailAddOn && (shape.seams || shape.texture)) {
+        const whole = matrices.every(rigid);
+        let mesh = built.mesh,
+          local = M.id();
+        if (!whole) {
+          mesh = new Mesh();
+          for (const m of matrices) mesh.add(built.mesh, m);
+          local = M.invert(matrices[0]);
+        }
+        batches.push({ mesh, placements: whole ? matrices : [M.id()], drawsEdges, detailShape: shape, local });
+        continue;
+      }
       // copies are drawn by the GPU only when each is a rotation and a uniform scale (its shader turns normals by the
       // matrix itself); a mirrored or stretched copy is baked into the part's own geometry instead
       if (matrices.length === 1 || !matrices.every(rigid)) {
@@ -1122,6 +1136,10 @@ function build(spec, quality, max, partMax) {
       // light it gives all the time (emit), in its glow colour; the page's glow raises it, never below (api.js)
       emit: +part.emit || 0,
       glowLevel: 0,
+      // (what the detail add-on draws for a part: a coated part's lacquer, light through soft tissue, brushed streaks)
+      coat: part.coat ?? 1,
+      subsurface: part.subsurface ? rgb(part.subsurface) : null,
+      axis: part.axis || 'x',
       emission: mulv(rgb(part.glow || '#ffcf6a'), +part.emit || 0),
       glowColor: rgb(part.glow || '#ffcf6a'),
       index: partIndex,
@@ -1191,6 +1209,7 @@ export {
   detailMissing,
   detailError,
   usesDetail,
+  materialOf,
   Mesh,
   SHAPES,
   buildShape,

@@ -20,8 +20,14 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.
-- **The core's budget: 73.7 KB**, from 72.9: the second measured step of the user's decision of 2026-11-23 (at most
-  74.5 KB over 0.8.0 and 0.9.0), to the code's measured need (75,386 bytes).
+- **The detail add-on's hooks in the core.** Named slots in the part and environment shaders, filled with the add-on's
+  text before a program is compiled (with no add-on, today's source); a per-part and a per-batch callback in the draw
+  loop; a shape with seams or a texture drawn as a batch of its own, in its own frame; parts drawn together only when
+  they share a material and every value the add-on sets; an add-on loaded after mount compiles every program again,
+  draws the environment again and redraws.
+- **The core's budget: 74.3 KB**, from 72.9 (73.7 for the registry, emit, exposure and high contrast, then 74.3 for
+  the slots and hooks): the second measured step of the user's decision of 2026-11-23 (at most 74.5 KB over 0.8.0 and
+  0.9.0), each to the code's measured need (76,044 bytes).
 
 ## 0.8.0 (26 November 2026)
 

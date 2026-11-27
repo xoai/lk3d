@@ -5,6 +5,7 @@ import * as shaders from './shaders.js';
 import { M, sub, len, mulv, add, norm, dot } from './math.js';
 import { flowIndices, gpuData, STRIDE, MAX_STREAKS } from './flow.js';
 import * as changed from './changed.js';
+import { detailGiven } from './geometry.js';
 
 // (uViewD: in ortho, the distance every point is drawn as from; 0 in perspective, where nearer points are larger)
 const POINT_VS = `attribute vec4 aPos; uniform mat4 uVP; uniform float uSize; uniform vec3 uEye; uniform float uViewD;
@@ -135,7 +136,12 @@ function glRenderer(gl, scene, options = {}) {
   const makeProgram = (vertexSource, fragmentSource, defines = []) => {
     const compile = (type, source, stage) => {
       const shader = gl.createShader(type);
-      gl.shaderSource(shader, shaders.header(gl2, stage, defines) + source);
+      // (the detail add-on's text in its slots, and the extensions it asks for; none without it: today's source)
+      const detail = detailGiven() || {};
+      gl.shaderSource(
+        shader,
+        shaders.header(gl2, stage, defines, detail.extensions) + shaders.fill(source, detail.slots),
+      );
       gl.compileShader(shader);
       return shader;
     };
@@ -188,12 +194,19 @@ function glRenderer(gl, scene, options = {}) {
     ...(shadowsOn ? ['SHADOWS'] : []),
     ...(hifi && !envHalfFloat ? ['RGBM'] : []),
   ];
-  const programs = {
-    ink: makeProgram(shaders.PART_VS, shaders.PART_FS, ['INK', ...cutDefines, ...(shadowsOn ? ['SHADOWS'] : [])]),
-
-    ground: makeProgram(shaders.GROUND_VS, shaders.GROUND_FS, shadowsOn ? ['SHADOWS'] : []),
+  /** @type {Record<string, any>} */
+  const programs = {};
+  // (compiled at once: the ink look, the ground, the shadows' depth; the rest when first needed)
+  const eager = () => {
+    programs.ink = makeProgram(shaders.PART_VS, shaders.PART_FS, [
+      'INK',
+      ...cutDefines,
+      ...(shadowsOn ? ['SHADOWS'] : []),
+    ]);
+    programs.ground = makeProgram(shaders.GROUND_VS, shaders.GROUND_FS, shadowsOn ? ['SHADOWS'] : []);
+    if (shadowsOn) programs.depth = makeProgram(shaders.PART_VS, shaders.DEPTH_FS, cutDefines);
   };
-  if (shadowsOn) programs.depth = makeProgram(shaders.PART_VS, shaders.DEPTH_FS, cutDefines);
+  eager();
   // particles along paths and solid balls: compiled only for a figure that has them
   const optionalProgram = (name) =>
     programs[name] ||
@@ -616,7 +629,18 @@ function glRenderer(gl, scene, options = {}) {
         gpu.maps.metalRoughness
       )
         return null; // (lines; models)
-      return (batch.groupKey ??= shapeId(gpu) + '|' + part.metalRoughness + '|' + part.surfaceDetail);
+      if (batch.detailShape) return null; // (a shape with seams or a texture: drawn on its own, in its own frame)
+      // (parts drawn together share a material and everything the detail add-on sets for a part)
+      return (batch.groupKey ??= [
+        shapeId(gpu),
+        part.metalRoughness,
+        part.surfaceDetail,
+        part.material,
+        part.coat,
+        part.subsurface,
+        part.axis,
+        part.emit,
+      ].join('|'));
     };
     let parts = solid.filter((part) => part.batches.every((batch) => groupKey(part, batch)));
     for (;;) {
@@ -699,8 +723,14 @@ function glRenderer(gl, scene, options = {}) {
   let env = null;
   const ENV_SIZE = 64,
     ENV_LEVELS = 6,
-    environment = ENVS[options.env] || ENVS.studio;
+    envOf = () =>
+      ENVS[options.env] ||
+      (detailGiven() && detailGiven().env && detailGiven().env[options.env]) ||
+      ENVS[ENV_FALLBACK[options.env]] ||
+      ENVS.studio;
+  let environment = envOf();
   function makeEnv() {
+    environment = envOf(); // (resolved when drawn: an add-on loaded since may draw it, env: 'bright')
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
     const internal = envHalfFloat ? gl.RGBA16F : gl.RGBA8,
@@ -886,6 +916,19 @@ function glRenderer(gl, scene, options = {}) {
         if (hifi) glowPrograms();
       }
     },
+    // a late add-on (the detail add-on loaded after mount): every program dropped, the eager ones too, and the
+    // environment, so that the next picture compiles them with its text in their slots
+    drop() {
+      for (const prog of Object.values(programs)) {
+        gl.deleteProgram(prog.program);
+        gl.deleteShader(prog.vertexShader);
+        gl.deleteShader(prog.fragmentShader);
+      }
+      for (const name of Object.keys(programs)) delete programs[name];
+      eager();
+      if (env) gl.deleteTexture(env.texture);
+      env = null;
+    },
     upload,
     refill,
     instances,
@@ -969,8 +1012,10 @@ function glRenderer(gl, scene, options = {}) {
           gl.uniformMatrix4fv(uniforms.uModel, false, part.matrix);
           state(part);
           if (perPart) perPart(part);
+          const perBatch = detailGiven() && detailGiven().perBatch;
           for (const batch of part.batches) {
             bindBatch(prog, batch);
+            if (perBatch && batch.detailShape) perBatch(gl, prog, batch, part);
             if (cull && batch.mesh.twoSided) {
               gl.disable(gl.CULL_FACE);
               drawBatch(batch);
@@ -1133,7 +1178,9 @@ function glRenderer(gl, scene, options = {}) {
         gl.cullFace(gl.BACK);
       }
       // (a part's material; its colour, glow and flags come with its state)
+      const perDetail = detailGiven() && detailGiven().perPart;
       const setMaterial = (part) => {
+        if (perDetail) perDetail(gl, lookProgram, part); // (the detail add-on's uniforms for this part)
         setVec3(lookUniforms.uMat, part.metalRoughness);
         setFloat(lookUniforms.uAlpha, part.drawAlpha);
         if (lookUniforms.uSurf) {

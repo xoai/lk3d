@@ -3,8 +3,21 @@
 // look), so a page that only shows the hand-drawn look never compiles the heavier studio lighting. On WebGL 2 the HIFI path adds physically based shading (the lighting
 // model of Google's Filament), light from a generated studio environment, shadows and tone mapping.
 
-function header(gl2, stage, defines) {
+// The add-ons' slots: bare names in the shader text (comments would not survive the build's squeeze), each replaced
+// before compiling by the detail add-on's text for it, or by nothing: a page without the add-on compiles today's source.
+// LK_MATERIAL and LK_ENV stand where declarations go (the part shader's and the environment's, before main); LK_LIGHT,
+// LK_PEN and LK_INK where a look has its colour in col.
+const SLOTS = ['LK_MATERIAL', 'LK_LIGHT', 'LK_PEN', 'LK_INK', 'LK_ENV'];
+/** @param {string} source @param {Record<string, string>} [slots] */
+function fill(source, slots = {}) {
+  return source.replace(/\bLK_(MATERIAL|LIGHT|PEN|INK|ENV)\b/g, (name) => slots[name.slice(3).toLowerCase()] || '');
+}
+
+// extensions: what an add-on's shader text asks for (EXT_frag_depth, OES_standard_derivatives): enabled on WebGL 1, where
+// they are extensions (WebGL 2 has them built in)
+function header(gl2, stage, defines, extensions = []) {
   let text = gl2 ? '#version 300 es\n#define GL2 1\n' : '';
+  if (!gl2) for (const name of extensions) text += `#extension GL_${name} : enable\n`;
   for (const define of defines) text += `#define ${define} 1\n`;
   if (stage === 'vs') text += gl2 ? '#define attribute in\n#define varying out\n' : '';
   else {
@@ -137,6 +150,7 @@ vec2 envBRDF(float NoV, float r) {  // the split-sum environment term, as Karis 
   return vec2(-1.04, 1.04) * a004 + rr.zw;
 }
 #endif
+LK_MATERIAL
 void main() {
   float cut = step(1.5, vIE.w), hi = step(0.5, vIE.w - 2.0 * cut);
   if (cut > 0.5 && dot(uPlane.xyz, vW) + uPlane.w > 0.0 && dot(uPlane2.xyz, vW) + uPlane2.w > 0.0) discard;  // (beyond both planes: one, when uPlane2 is (0, 0, 0, 1))
@@ -199,6 +213,7 @@ void main() {
     if (ao < 0.55) col *= 1.0 - 0.08 * cross2;
     col *= 0.96 + 0.06 * hash(floor(fc));
     col = mix(col, uPaper, 0.08);
+    LK_INK
   }
 #elif defined(PEN)
   {  // pen: light solids lit from the viewer's upper left (a fifth darker facing away), faces turned up a step
@@ -209,6 +224,7 @@ void main() {
     float t = mix(0.8, 1.0, smoothstep(-0.3, 0.7, d));
     t = min(1.0, t + 0.05 * smoothstep(0.55, 0.85, N.y));
     col = mix(uSolid, C, max(vIC.a, 0.7 * vCol.a)) * t * mix(0.86, 1.0, smoothstep(0.35, 0.85, ao));
+    LK_PEN
   }
 #else
   {
@@ -249,6 +265,7 @@ void main() {
     vec3 spec = env(R, rough * uEnvMax) * (F0 * ab.x + ab.y);
     vec3 irr = env(N, uEnvMax);
     col = (direct + (diffC * irr * (1.0 + uMat.z * pow(1.0 - NoV, 2.0)) + spec) * ao) * uExposure;
+    LK_LIGHT
     col = toSRGB(neutral(col));
     if (uRefr > 0.0) {  // glass that bends what is behind it: the picture so far, sampled where the normal sends it
       vec4 b = texture2D(uBack, gl_FragCoord.xy / uView - (uVP * vec4(N, 0.0)).xy * 0.05 * uRefr);
@@ -530,12 +547,14 @@ const ENV_FS =
   `uniform int uFace; varying vec2 vUV;` +
   STUDIO +
   `
+LK_ENV
 void main() { gl_FragColor = encode(studio(faceDir(uFace, vUV))); }`;
 // prefiltering for a roughness: GGX-importance-sampled reflections of the environment, computed analytically from studio()
 const PREFILTER_FS =
   `uniform int uFace; uniform float uRough; varying vec2 vUV;` +
   STUDIO +
   `
+LK_ENV
 void main() {
   vec3 N = faceDir(uFace, vUV), up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), T = normalize(cross(up, N)), B = cross(N, T);
   float a = uRough * uRough; vec3 sum = vec3(0.0); float w = 0.0;
@@ -549,6 +568,8 @@ void main() {
 }`;
 
 export {
+  SLOTS,
+  fill,
   header,
   PART_VS,
   PART_FS,

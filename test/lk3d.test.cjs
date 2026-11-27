@@ -2059,3 +2059,50 @@ test('emit: a part lit by its own light from the start, in its glow colour', () 
   assert.equal(p[0].emit, 2);
   assert.deepEqual(p[1].emission, [0, 0, 0]);
 });
+
+test("the shaders' slots: the detail add-on's text fills them, and with none the source is today's, token for token", () => {
+  const shaders = require('../src/shaders.js');
+  for (const source of [shaders.PART_FS, shaders.ENV_FS, shaders.PREFILTER_FS]) {
+    const plain = shaders.fill(source);
+    assert.doesNotMatch(plain, /\bLK_[A-Z]+\b/, 'every slot filled, with nothing');
+    assert.equal(plain, source.replace(/\bLK_(MATERIAL|LIGHT|PEN|INK|ENV)\b/g, ''), 'nothing else changed');
+  }
+  const filled = shaders.fill(shaders.PART_FS, { material: 'uniform float uSeam;', light: 'col *= 1.0 - uSeam;' });
+  assert.match(filled, /uniform float uSeam;\s*void main\(\)/, 'declarations before main');
+  assert.match(filled, /\* uExposure;\s*col \*= 1\.0 - uSeam;/, 'the light slot where the studio colour is');
+  assert.deepEqual(shaders.SLOTS, ['LK_MATERIAL', 'LK_LIGHT', 'LK_PEN', 'LK_INK', 'LK_ENV']);
+  assert.match(shaders.header(false, 'fs', [], ['EXT_frag_depth']), /#extension GL_EXT_frag_depth : enable/);
+  assert.doesNotMatch(shaders.header(true, 'fs', [], ['EXT_frag_depth']), /#extension/, 'WebGL 2 has it built in');
+});
+
+test('a shape with seams or a texture is a batch of its own, in its own frame, only when the detail add-on draws it', () => {
+  const G = require('../src/geometry.js');
+  const scene = {
+    parts: [
+      {
+        id: 'p',
+        at: [1, 0, 0],
+        shapes: [{ box: [1, 1, 1] }, { box: [1, 1, 1], at: [0, 2, 0], seams: { rings: [0] } }],
+      },
+    ],
+  };
+  const was = G.detailMakeGiven();
+  try {
+    G.useDetail(null);
+    assert.equal(LK3D.build(scene, 1).parts[0].batches.length, 1, 'without it: merged, the seams left out');
+    G.useDetail(() => ({}));
+    const batches = LK3D.build(scene, 1).parts[0].batches,
+      own = batches.find((b) => b.detailShape);
+    assert.equal(batches.length, 2);
+    assert.ok(own && own.detailShape.seams, 'the seamed shape alone');
+    // its mesh in the shape's own frame (a box round its centre), placed by its matrices
+    const xs = Array.from(own.mesh.positions).filter((_, k) => k % 3 === 1);
+    assert.ok(
+      Math.max(...xs) <= 0.5 + 1e-6 && Math.min(...xs) >= -0.5 - 1e-6,
+      'its y within the box, not moved up by 2',
+    );
+    assert.deepEqual(Array.from(own.local), Array.from(LK3D.M.id()));
+  } finally {
+    G.useDetail(was);
+  }
+});

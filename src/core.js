@@ -48,6 +48,7 @@ import {
   detailError,
   usesDetail,
   detailGiven,
+  materialOf,
 } from './geometry.js';
 import { guard } from './guard.js';
 import { css } from './stylesheet.js';
@@ -60,6 +61,7 @@ import { serveAO } from './ao.js';
 
 let warned = false,
   notedDetail = false; // (the console note for a page without the detail add-on: said once)
+const figures = new Set(); // (the figures on the page: told when the detail add-on joins after them)
 
 // Draws a scene in `el` and returns the figure's API. Its parts, made in this order (the order its elements, listeners
 // and timers are made in): the WebGL context · where parts are (pose) · liquids and gases · the camera · the elements ·
@@ -162,6 +164,16 @@ function mount(el, spec, opts = {}) {
     additions_: [],
     cleanups_: [],
   });
+  figures.add(c);
+  c.cleanups_.push(() => figures.delete(c));
+  // the detail add-on joined after this figure was mounted: its materials as the add-on draws them, every program
+  // compiled again with its text, the environment drawn again, and a new picture
+  c.detailJoined_ = () => {
+    for (const part of c.built_.parts)
+      if (part.material) part.metalRoughness = [...materialOf(part.material), 0].slice(0, 3);
+    if (c.renderer_.drop) c.renderer_.drop();
+    c.kick_();
+  };
   // lk3d calling the page: every function the page gave (onChange, onPick, onStory, …) and every tick run with calling_
   // set, so what the page changes from inside them is not page input (a tour does not pause for it)
   c.quiet_ =
@@ -256,7 +268,10 @@ LK3D.use = (/** @type {string} */ name, /** @type {any} */ api, /** @type {strin
   const missing = needs.filter((need) => !LK3D.hostNames.includes(need));
   if (missing.length) throw new Error(`lk3d-${name} needs the host's ${missing.join(', ')}: load lk3d 0.8.0 or later`);
   LK3D[name] = api;
-  if (name === 'detail') useDetail(api); // (its make(builders): what it adds to the geometry and the looks)
+  if (name === 'detail') {
+    useDetail(api); // (its make(builders): what it adds to the geometry and the looks)
+    for (const c of figures) c.detailJoined_(); // (figures mounted before it: drawn again with it)
+  }
   retry(name);
 };
 if (typeof window !== 'undefined') window.LK3D = LK3D;

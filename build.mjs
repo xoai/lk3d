@@ -31,9 +31,9 @@ const EXPORTER = path.join(HERE, 'src/export-script.js'),
 // page drags, turned parts, colour ramps and plane handles; see the CHANGELOG), then 70.9 and 71.1, 71.3, 71.5, 71.7, 71.9, 72.3, 72.5, 72.6, 72.7 for 0.8.0 (the add-on host, the
 // scene format: measured steps, each to the code's need, to at most 74.5 decided by the user on 2026-11-23), 72.9 after
 // the review of sequences, then 73.7 for 0.9.0 (the detail add-on's registry, emit, exposure, high contrast: the second
-// step, to its measured need); it is frozen at 73.7: a raise needs a written decision in the CHANGELOG. The add-ons have
+// step, to its measured need) and 74.3 (its shader slots, per-draw hooks, late add-on); it is frozen at 74.3: a raise needs a written decision in the CHANGELOG. The add-ons have
 // budgets of their own.
-export const BUDGET_KB = 73.7;
+export const BUDGET_KB = 74.3;
 export const MODELS_BUDGET_KB = 5,
   EXPORT_BUDGET_KB = 3.1,
   LIVE_BUDGET_KB = 4,

@@ -13,6 +13,8 @@ const SCENES = fs
   .filter((name) => !name.startsWith('sequence-')) // (drawn at their stages' ends, below)
   .sort();
 const FALLBACK = ['generator', 'molecules', 'earth']; // the 2D fallback: a few are enough
+// scenes drawn with an add-on (realism's detail): run only with it, so that every other picture stays the core's alone
+const ADDONS = { materials: ['detail'], 'hull-window': ['detail'] };
 const runs = [
   ...SCENES.flatMap((s) => [
     [s, 'ink'],
@@ -43,6 +45,8 @@ const runs = [
   ['engine', 'pen', null, 'ortho'],
   ['generator', 'pen', null, 'ortho'],
   ['generator', 'ink', null, 'ortho'],
+  // realism's materials in the brighter studio (env: 'bright', the detail add-on's)
+  ['materials', 'studio', null, null, null, null, 'bright'],
 ];
 
 // a sequence's scene at the end of some of its stages, in each look: a teardown from whole (0) to all apart (4); a build
@@ -54,12 +58,13 @@ const stages = [
   ends.flatMap((k) => ['ink', 'studio', 'pen'].map((look) => [scene, look, null, null, { [id]: k }, `s${k}`])),
 );
 
-for (const [scene, look, theme, proj, motion, at] of [...runs, ...stages]) {
-  const name = `${scene}${at ? '-' + at : ''}-${look}${theme ? '-' + theme : ''}${proj ? '-' + proj : ''}`;
+for (const [scene, look, theme, proj, motion, at, env] of [...runs, ...stages]) {
+  const name = `${scene}${at ? '-' + at : ''}-${look}${theme ? '-' + theme : ''}${proj ? '-' + proj : ''}${env ? '-' + env : ''}`;
   test(name.replace(/-/g, ', '), async ({ page, browserName }) => {
-    const state = motion ? '&state=' + (await encodeState({ motion })) : '';
+    const state = motion ? '&state=' + (await encodeState({ motion })) : '',
+      addons = ADDONS[scene] ? '&addons=' + ADDONS[scene].join(',') : '';
     await page.goto(
-      `/test/visual/index.html?scene=${scene}&look=${look}${theme ? '&theme=' + theme : ''}${proj ? '&proj=' + proj : ''}${state}`,
+      `/test/visual/index.html?scene=${scene}&look=${look}${theme ? '&theme=' + theme : ''}${proj ? '&proj=' + proj : ''}${env ? '&env=' + env : ''}${state}${addons}`,
     );
     const done = await page
       .waitForFunction(() => window.__ready, null, { timeout: 100_000 })
@@ -195,3 +200,24 @@ for (const proj of ['perspective', 'ortho'])
     expect(r.zoom).toBeGreaterThan(45); // as far as the scene allows (50 by default), not 3.3 as before
     await expect(page.locator('.lk3d-stage')).toHaveScreenshot(`zoom-${proj}.png`);
   });
+
+// A scene that uses what the detail add-on draws runs only with it (ADDONS): never drawn by the core alone, where its
+// picture would be the fallback's, and the old scenes never with it, so their pictures stay the core's
+test('a scene with realism fields is drawn with the detail add-on, and only such a scene', () => {
+  const realism = (s) =>
+    s.env === 'bright' ||
+    !!s.textures ||
+    (s.parts || []).some(
+      (p) =>
+        ['brushed-metal', 'polished', 'coated', 'gel', 'clear'].includes(p.material) ||
+        p.subsurface ||
+        p.emit ||
+        (p.shapes || []).some((sh) => sh.hull || sh.seams || sh.bevel || sh.shade || sh.texture),
+    );
+  for (const name of SCENES) {
+    const scene = JSON.parse(fs.readFileSync(path.join(HERE, 'scenes', name + '.json'), 'utf8'));
+    expect(!!ADDONS[name], `${name}: ${realism(scene) ? 'uses' : 'does not use'} realism's fields`).toBe(
+      realism(scene),
+    );
+  }
+});

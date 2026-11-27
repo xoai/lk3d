@@ -534,3 +534,23 @@ test('a step that gives angles only is a warning (never a problem); expect seen 
   );
   assert.match(said(built), /roof is not seen at the end of stage 1 of up/);
 });
+
+test('L5: light from a part almost not there, and gel or clear at opacity 1, are errors naming the part', () => {
+  const one = (part) =>
+    lint({ check: { float: true }, parts: [{ id: 'a', shapes: [{ box: [1, 1, 1] }], ...part }] }).problems;
+  for (const part of [{ emit: 2, opacity: 0.1 }, { material: 'gel', opacity: 1 }, { material: 'clear' }]) {
+    const found = one(part);
+    assert.ok(
+      found.some((p) => p.path === 'parts[0]' && p.level !== 'warning'),
+      `${JSON.stringify(part)}: ${JSON.stringify(found)}`,
+    );
+  }
+  for (const part of [
+    { emit: 2, opacity: 0.3 },
+    { emit: 2 },
+    { material: 'gel' },
+    { material: 'gel', opacity: 0.6 },
+    { material: 'clear', opacity: 0.4 },
+  ])
+    assert.deepEqual(one(part), [], JSON.stringify(part));
+});

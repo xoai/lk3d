@@ -83,6 +83,11 @@ ended.
 ## Motion
 
 The page drives motion: `set({spin})` (degrees) turns parts with `spin`, `glow` lights a part, `flow` runs streaks
+
+**`emit` or `glow`?** `emit` is light a part gives all the time (a lamp, a spark, a hot filament): lit from the start,
+and the page's `glow` only raises it. A part the page or a step must switch fully off (a nerve segment that fires and
+stops) has no `emit`: light it with `glow` alone. In pen an `emit` part keeps its wash; full colour is for what the
+page lights.
 of air or blood along paths (`amount` and `speed` follow the page's numbers), handles let the reader turn or slide a
 part. Motion follows the true model (a fan's speed from the throttle, a current from the generator's angle), and stops
 for a reader who asks for less motion. Air or gas outside a machine (the jet leaving a nozzle, the air drawn into an intake, a

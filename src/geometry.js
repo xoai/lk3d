@@ -67,9 +67,7 @@ function detailMissing(spec) {
 }
 /** the error a scene with add-on shapes gets without the detail add-on: what to load, naming the shapes */
 function detailError(names) {
-  const error = new Error(
-    `lk3d: this scene draws ${names.join(', ')} shapes: load dist/lk3d-detail.min.js after dist/lk3d.min.js`,
-  );
+  const error = new Error(`lk3d: ${names.join(', ')} shapes: load dist/lk3d-detail.min.js after dist/lk3d.min.js`);
   /** @type {any} */ (error).addOn = 'detail';
   return error;
 }
@@ -1021,7 +1019,8 @@ function build(spec, quality, max, partMax) {
       merged = shared ? shared.mesh : new Mesh(),
       soft = shared ? shared.soft : [],
       batches = [];
-    let glass = !!(part.shapes || []).length; // (made only of a model's glass: see-through glass unless it says otherwise)
+    let glass = !!(part.shapes || []).length,
+      /** @type {any} */ model = {}; // (made only of a model's glass: see-through glass unless it says otherwise)
     for (const [shapeIndex, shape] of (part.shapes || []).entries()) {
       let built;
       try {
@@ -1035,6 +1034,7 @@ function build(spec, quality, max, partMax) {
       const matrices = built.placements.map((m) => M.mul(placement, m)),
         drawsEdges = part.edges ?? !SOFT.some((kind) => kind in shape);
       glass = glass && !!built.mesh.glass;
+      model = built.mesh.emit || built.mesh.coat ? built.mesh : model; // (a model's own light and clear coat)
       if (built.mesh.textures) {
         const mesh = new Mesh();
         for (const m of matrices) mesh.add(built.mesh, m);
@@ -1107,6 +1107,7 @@ function build(spec, quality, max, partMax) {
           }
         }
       }
+    const material = part.material || (model.coat ? 'coated' : glass ? 'glass' : 'paint');
     return {
       id: part.id || 'p' + partIndex,
       name: part.name || '',
@@ -1118,8 +1119,8 @@ function build(spec, quality, max, partMax) {
       handle: part.handle || null,
       color: rgb(part.color),
       studioColor: rgb(part.studioColor || part.color),
-      metalRoughness: [...materialOf(part.material || (glass ? 'glass' : 'paint')), 0].slice(0, 3),
-      material: part.material || (glass ? 'glass' : 'paint'),
+      metalRoughness: [...materialOf(material), 0].slice(0, 3),
+      material,
       surfaceDetail: surface(part.surface),
       refract: part.refract ?? (part.material === 'clear' ? 0.6 : 0),
       alpha: part.opacity ?? (glass ? 0.35 : ((MATERIAL_FALLBACK[part.material] || [])[1] ?? 1)),
@@ -1138,13 +1139,13 @@ function build(spec, quality, max, partMax) {
       hiddenByScene: !!part.hidden, // (what the scene itself hides: set({hide}) adds to it)
       fluid: !!part.fluid, // (a liquid's or a gas's body: its shape changes as it flows, drains or is heated)
       // light it gives all the time (emit), in its glow colour; the page's glow raises it, never below (api.js)
-      emit: +part.emit || 0,
+      emit: +(part.emit ?? model.emit) || 0,
       glowLevel: 0,
       // (what the detail add-on draws for a part: a coated part's lacquer, light through soft tissue, brushed streaks)
-      coat: part.coat ?? 1,
+      coat: part.coat ?? model.coat ?? 1,
       subsurface: part.subsurface ? rgb(part.subsurface) : null,
       axis: part.axis || 'x',
-      emission: mulv(rgb(part.glow || '#ffcf6a'), +part.emit || 0),
+      emission: mulv(rgb(part.glow || '#ffcf6a'), +(part.emit ?? model.emit) || 0),
       glowColor: rgb(part.glow || '#ffcf6a'),
       index: partIndex,
     };

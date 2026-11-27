@@ -1,0 +1,18 @@
+{
+  "lk3d": 1,
+  "title": "Materials (realism, lk3d 0.9.0)",
+  "scale": { "note": "not to scale" },
+  "view": { "yaw": -20, "pitch": 18 },
+  "check": { "float": true },
+  "parts": [
+    { "id": "floor", "name": "Floor", "material": "matte", "color": "#8a8f96", "at": [0, -0.1, 0], "shapes": [{ "box": [9, 0.2, 3] }] },
+    { "id": "brushed", "name": "Brushed metal", "material": "brushed-metal", "color": "#b8bcc4", "at": [-3.6, 0.45, 0], "shapes": [{ "box": [1, 0.9, 0.9] }] },
+    { "id": "polished", "name": "Polished", "material": "polished", "color": "#d8c890", "at": [-2.2, 0.5, 0], "shapes": [{ "sphere": 0.5 }] },
+    { "id": "coated", "name": "Coated", "material": "coated", "coat": 1, "color": "#c03030", "at": [-0.8, 0.45, 0], "shapes": [{ "box": [0.9, 0.9, 0.9] }] },
+    { "id": "gel", "name": "Gel", "material": "gel", "opacity": 0.6, "subsurface": "#ff9a8a", "color": "#ffd0c8", "at": [0.6, 0.5, 0], "shapes": [{ "ellipsoid": [0.5, 0.5, 0.5] }] },
+    { "id": "rod", "name": "Rod", "material": "paint", "color": "#2050c0", "at": [2, 0.5, 0], "shapes": [{ "cylinder": { "r": 0.12, "x0": -0.7, "x1": 0.7 } }] },
+    { "id": "clear", "name": "Clear", "material": "clear", "opacity": 0.4, "color": "#dceaf2", "at": [2, 0.5, 0], "shapes": [{ "cylinder": { "r": 0.45, "x0": -0.5, "x1": 0.5 } }] },
+    { "id": "skin", "name": "Skin", "material": "skin", "subsurface": "#ff6050", "color": "#e0b8a0", "at": [3.3, 0.45, 0], "shapes": [{ "capsule": { "r": 0.3, "x0": -0.25, "x1": 0.25 } }] },
+    { "id": "lamp", "name": "Lamp", "material": "paint", "emit": 1, "glow": "#ffcf6a", "color": "#f0e0a0", "at": [3.3, 1.2, 0], "shapes": [{ "sphere": 0.18 }] }
+  ]
+}

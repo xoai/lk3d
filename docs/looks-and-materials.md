@@ -74,6 +74,32 @@ membrane, skin, gas, a little bone and ice) let light wrap round into the shade 
 passing into soft matter does. `color` is the drawn and pen looks' colour, `studioColor` the studio look's; `opacity` makes a
 part see-through; `xray: true` makes it see-through with the "See through" control.
 
+### Realism's materials (lk3d 0.9.0, the detail add-on)
+
+With `dist/lk3d-detail.min.js` loaded (the ES module carries it):
+
+| Material        | Studio (WebGL 2)                                                                                    | Pen                                  | Ink                      | Without the add-on        |
+| --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------ | ------------------------- |
+| `brushed-metal` | metal whose highlight streaks across the shape's `axis` (`x`, `y` or `z` on the part; x by default) | a light solid, as metal              | bands, as metal          | `metal`                   |
+| `polished`      | metal so smooth the softboxes read as crisp reflections                                             | a light solid, one tone cooler       | bands                    | `metal`                   |
+| `coated`        | the colour under a clear lacquer (`coat`, 0 to 1)                                                   | its colour at the part's wash        | bands                    | `paint`                   |
+| `gel`           | see-through, more opaque at its rim; light from behind passes through, tinted by `subsurface`       | a see-through wash, its outline kept | see-through, no hatching | `membrane` at opacity 0.5 |
+| `clear`         | `glass` refracting 0.6 unless the part gives `refract`                                              | see-through, one highlight stroke    | the same, inked          | `glass`                   |
+
+`subsurface: '#rrggbb'` on `skin`, `tissue`, `membrane` or `gel` colours the light that wraps round into the part and
+shows through its thin edges (studio only). `refract` is allowed on `glass`, `clear` and `gel`; on `gel` it costs the
+picture's copy, as glass's does. `gel` and `clear` need an `opacity` below 1 (lk3d check says so); under the reader's
+high contrast they are drawn opaque with their outline.
+
+### Light a part gives: `emit` and `glow`
+
+`emit` (0 to 4) is light a part gives all the time, in its `glow` colour (`#ffcf6a` by default): a lamp, a spark, a
+firing segment drawn lit from the start. The page's `set({ glow: { id: s } })` raises a part above its `emit`, never
+below it: `glow: { id: 0 }` returns it to its `emit`, not to dark. So a part the page must switch fully off has no
+`emit` and is lit by `glow` alone; an `emit` part goes dark only by `hide`. In the pen look an `emit` part keeps its
+soft wash (only the page's `glow` gives a part its full colour) and shows a halo only on a dark page. A glTF model's
+`emissiveFactor` gives its part an `emit`, and `KHR_materials_clearcoat` makes it `coated`, unless the scene says.
+
 ## The studio look's detail (WebGL 2)
 
 - **Surface detail**, at no cost in data: `surface: { kind, scale, strength }`, with `kind` one of `brushed` (streaks

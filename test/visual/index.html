@@ -6,7 +6,8 @@
      list if any, waits until the figure is ready (the crease shading, texture maps), then sets window.__ready to what it drew.
      window.__ink() reads the next picture back as three numbers (how much is drawn, and its middle), for the test of
      transitions that jump. A scene with sequences loads the story add-on (dist/lk3d-story.min.js) first; &state= (an
-     encoded state, as <lk3d-figure state> takes) is set once the figure is mounted. -->
+     encoded state, as <lk3d-figure state> takes) is set once the figure is mounted. &addons=detail loads realism's detail
+     add-on (only the runs that name it), &env= sets the scene's environment. -->
 <html lang="en">
   <meta charset="utf-8" /><title>lk3d image test</title>
   <style>
@@ -47,6 +48,18 @@
       }
     }
     if (q.get('proj')) scene.view = { ...scene.view, projection: q.get('proj') }; // ?proj=ortho
+    if (q.get('env')) scene.env = q.get('env'); // ?env=bright
+    // (the realism add-ons only where the run names them, &addons=detail: every other picture is the core's alone, as it was)
+    for (const name of (q.get('addons') || '').split(',').filter((n) => n === 'detail' || n === 'atoms'))
+      await new Promise((done, fail) =>
+        document.head.append(
+          Object.assign(document.createElement('script'), {
+            src: `../../dist/lk3d-${name}.min.js`,
+            onload: done,
+            onerror: fail,
+          }),
+        ),
+      );
     // (the story add-on only for a scene with sequences: every other picture is drawn by the scripts it always was)
     if (scene.sequences)
       await new Promise((done, fail) =>

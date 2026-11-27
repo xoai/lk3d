@@ -323,6 +323,14 @@ function load(Mesh, b64, only) {
     if (material?.doubleSided) mesh.twoSided = true;
     model.add(mesh, matrix);
     model.glass = isGlass && model.glass !== false; // (all of it glass)
+    // light it gives (emissiveFactor, times KHR_materials_emissive_strength), and a clear coat over it
+    // (KHR_materials_clearcoat): the part's emit and coated material unless the scene gives its own
+    const glowing =
+        Math.max(...(material?.emissiveFactor || [0])) *
+        (material?.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1),
+      coat = material?.extensions?.KHR_materials_clearcoat?.clearcoatFactor;
+    if (glowing > 0) model.emit = Math.min(4, Math.max(model.emit || 0, glowing));
+    if (coat > 0) model.coat = Math.max(model.coat || 0, coat);
   }
   // an embedded image (a texture's source, or its WebP one), as bytes and their type: PNG, JPEG or WebP, of a size the
   // page can decode

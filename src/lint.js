@@ -497,6 +497,20 @@ export function lint(scene, options = {}) {
         message: `the label of ${a.part.id} points inside ${hiding.part.id} when taken apart, where no one sees it: give the part a label point ("label": [x, y, z]) on its visible surface`,
       });
   }
+  // L5: light from a part almost not there (emit under opacity 0.2), and gel or clear drawn opaque (opacity 1: give it
+  // an opacity below 1, or another material)
+  for (const part of built.parts) {
+    if (part.emit > 0 && part.alpha < 0.2)
+      problems.push({
+        path: path(part),
+        message: `${part.id} gives light (emit) at opacity ${part.alpha}: under 0.2 its light would come from almost nothing; more opacity, or no emit`,
+      });
+    if ((part.material === 'gel' || part.material === 'clear') && part.alpha >= 0.99)
+      problems.push({
+        path: path(part),
+        message: `${part.id} is ${part.material}, drawn see-through, at opacity 1: give it an opacity below 1 (0.4 to 0.7), or an opaque material`,
+      });
+  }
   // turned copies that may be meant as mirror images (a warning: said, and the check passes)
   problems.push(...turnedCopies(scene, solids, tolerance, path));
   problems.push(...placed(scene, built));

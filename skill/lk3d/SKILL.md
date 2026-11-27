@@ -117,6 +117,8 @@ every number in scene units with one scale for the whole object, and say what is
   colour-coded cell or a model of atoms still reads).
 - **Living and grown forms** (cells, neurons, organs): pen or studio, perspective. Soft shapes get no edge lines.
 - `studio` when materials (metal, glass, tissue, a textured scan) are the point; `ink` for a drawn, warmer page.
+  Realism's materials (the detail add-on): `brushed-metal`, `polished`, `coated` (`coat`), `gel` and `clear` (each with
+  an `opacity` below 1), and `subsurface` for skin and tissue; each still reads in pen.
 - A `theme` (`light`, `dark`, `blueprint`, `sepia`) only if the page around it asks for one.
 - **Dimensions** where a size or an angle is the point (a stroke, a focal length, a slope): `dimensions` with the
   points as the model has them (on a part, `{part, at}`, if it moves), an `offset` that keeps the line clear of the

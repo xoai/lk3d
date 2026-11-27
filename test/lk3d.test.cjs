@@ -2158,3 +2158,13 @@ test('marked edges: a shape marks vertex pairs that the pen look draws whatever 
   merged.add(sphere, LK3D.M.trs([3, 0, 0]));
   assert.equal(edgesOf(merged).length / 9, 12 + 1, "the box's twelve and the sphere's marked one, after merging");
 });
+
+test('the detail add-on says how each material and feature draws in every look, and a table lacking one is caught', async () => {
+  const { LOOKS, LOOK_NAMES, lookGaps } = await import('../src/detail.js');
+  assert.deepEqual(LOOK_NAMES, ['pen', 'ink', 'studio', 'webgl1', 'flat']);
+  for (const name of ['brushed-metal', 'polished', 'coated', 'gel', 'clear', 'subsurface'])
+    assert.ok(LOOKS[name], name);
+  assert.deepEqual(lookGaps(LOOKS), []);
+  const planted = { ...LOOKS, polished: { ...LOOKS.polished, pen: undefined } };
+  assert.deepEqual(lookGaps(planted), ['polished: pen']);
+});

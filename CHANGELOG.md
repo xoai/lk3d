@@ -17,6 +17,12 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
 - **`emit`: light a part gives all the time**, in its glow colour. `set({ glow })` raises a part above its emit, never
   below it: `glow: { id: 0 }` returns it to its emit. To switch an emit part off, hide it. In the pen look an emit part
   keeps its wash, with a halo only on a dark page.
+- **Realism's materials**, drawn by the detail add-on: `brushed-metal` (its highlight streaking across the part's
+  `axis`), `polished`, `coated` (a clear lacquer, `coat`), `gel` (see-through, more opaque at its rim, lit from behind
+  through it) and `clear` (glass refracting 0.6); `subsurface` colours the light wrapping into skin, tissue,
+  membranes and gel. Each reads in pen and ink: polished a tone cooler, clear with one highlight stroke, gel and clear
+  without ink's hatching. A glTF model's `emissiveFactor` gives its part an `emit`, and `KHR_materials_clearcoat`
+  makes it `coated`. `lk3d check` refuses `emit` under opacity 0.2, and `gel` or `clear` at opacity 1 (L5).
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.
@@ -32,7 +38,7 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   through `LK3D.use` and doing nothing inside the crease-shading worker; both empty so far (0.3 KB each).
 - **The core's budget: 74.5 KB**, from 72.9 (73.7 for the registry, emit, exposure and high contrast, 74.3 for the
   slots and hooks, then 74.5 for the credits and bevel marks): the second measured step of the user's decision of
-  2026-11-23, at its ceiling of 74.5 KB over 0.8.0 and 0.9.0, each to the code's measured need (76,246 bytes).
+  2026-11-23, at its ceiling of 74.5 KB over 0.8.0 and 0.9.0, each to the code's measured need (76,285 bytes).
 
 ## 0.8.0 (26 November 2026)
 

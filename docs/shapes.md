@@ -42,6 +42,10 @@ coordinates before its `at`, `rot` and `scale`.
 - **`bevel: r`** on a `box` or an `extrude`: its edges rounded to radius `r`, in two or four segments (by the device's
   detail). The pen look draws one line along the middle of each bevel, where the sharp edge was. Without the add-on, a
   sharp edge.
+- **`seams: {rings: [x…], meridians: n | [degrees…], planes: [{normal, offset}…], width, depth, pen}`**: panel gaps
+  drawn as grooves in the shader (no geometry), at most 16 a shape: rings across x, meridians through the x axis,
+  planes given. In studio, grooves; in pen and ink, thin lines in the page's line colour only when `pen: true`, and
+  never on a shape drawn see-through. lk3d check warns of pen seams closer than 4 px at the first view (L3).
 - **`shade: {along: 'y', colors: [two to four]}`**: colour across the shape along one of its axes, from its low end to
   its high end. In pen, at the part's wash; the part's `color` stays the 2D fallback's and the card's.
 

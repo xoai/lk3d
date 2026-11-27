@@ -29,6 +29,12 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   (colour along a shape's axis). The tools (`lk3d check`, `lint`, `place`, `measure`, `export`) build them as a page
   with the add-on draws them. **`lk3d render` loads the detail add-on**, as lessonkit's pages do; `--core-only` draws
   with the core alone, and a scene it refuses is said at once, with no picture.
+- **Seams**, drawn by the detail add-on: panel gaps as grooves in studio, in the shape's own frame (rings, meridians,
+  planes; at most 16), and as thin lines in pen and ink only when `pen: true` and the shape is drawn solid.
+- **`lk3d check`: L2 to L4.** A label hidden under high contrast, or under a step's fade, is an error saying which (L2);
+  pen seams closer than 4 px at the first view warn, on a stage of `stageWidth` (640 by default; L3); a `studioColor`
+  far from its `color` (ΔE over 40) warns (L4). The worked example's fan, the engine scene's and the pendulum's bobs
+  had such pairs: their studio colours now keep their hue.
 - **`exposure`** (0.5 to 2) makes the studio picture brighter or darker, with or without the add-on.
 - **High contrast.** Under `prefers-contrast: more` or forced colours, `gel` and `clear` parts are drawn opaque with
   their outline; a change of the setting redraws the figure.

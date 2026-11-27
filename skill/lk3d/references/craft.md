@@ -84,6 +84,10 @@ ended.
 
 The page drives motion: `set({spin})` (degrees) turns parts with `spin`, `glow` lights a part, `flow` runs streaks
 
+**Seams** (`seams: {rings, meridians, planes, width, pen}` on a shape, the detail add-on): panel gaps, plates, scale
+rows, drawn as grooves in studio. Mark `pen: true` only for the few a reader should see in the drawing (a robot's
+shell plates); leave scale rows and fine panels to studio. Pen never draws them on a see-through shape.
+
 **`emit` or `glow`?** `emit` is light a part gives all the time (a lamp, a spark, a hot filament): lit from the start,
 and the page's `glow` only raises it. A part the page or a step must switch fully off (a nerve segment that fires and
 stops) has no `emit`: light it with `glow` alone. In pen an `emit` part keeps its wash; full colour is for what the

@@ -17,6 +17,7 @@
 import './models.js'; // (the glTF reader: a scene's models are checked like its other parts)
 import './detailed.js'; // (the detail add-on: a hull is checked like any other shape)
 import { buildScene, flatten, isClosed } from './geometry.js';
+import { seamPlanes } from './detail.js';
 import { buildBVH, intersect, nearest } from './bvh.js';
 import { M, add, mulv, sub, cross, dot, len, norm } from './math.js';
 import { tracksOf, motionMatrix, fadeOf } from './motion.js';
@@ -42,6 +43,19 @@ function solidOf(part) {
   return { part, mesh, bvh: buildBVH(mesh), closed };
 }
 const offsetAt = (solid, apart) => mulv(solid.part.explode, apart);
+// CIE 1976 ΔE between two "#rrggbb" colours, in L*a*b* (D65): lightness counted, as the eye does
+function lab(hex) {
+  const c = [1, 3, 5].map(
+    (k) => parseInt(hex.length === 4 ? hex[(k + 1) / 2].repeat(2) : hex.slice(k, k + 2), 16) / 255,
+  );
+  const [r, g, b] = c.map((v) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92)),
+    f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116),
+    x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047),
+    y = f(0.2126 * r + 0.7152 * g + 0.0722 * b),
+    z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const deltaE = (a, b) => Math.hypot(...lab(a).map((v, k) => v - lab(b)[k]));
 const REST = M.id(); // (a part as built: where it is at rest)
 
 // how deep a point is inside a closed part (0: outside): the nearest hit of each of three rays must be the back of a
@@ -477,26 +491,110 @@ export function lint(scene, options = {}) {
           message: `${solid.part.id} touches no other part and hangs in the air: rest it on another part, or list it under check.float`,
         });
     }
-  // labels that point inside another (opaque) part once taken apart, when labels show by themselves
-  for (const a of solids) {
-    if (!a.part.name || a.part.label === false) continue;
-    const labelPoint = add(a.part.anchor, offsetAt(a, 1)),
-      hiding = solids.find(
-        (b) =>
+  // L2: labels that point inside another opaque part, where no one sees them: taken apart, with the motions at their
+  // start (a part faded out there hides nothing); under high contrast, where gel and clear are drawn opaque; and in each
+  // step that names labels, under its fades (a part a step fades in hides what it covers). (Without the
+  // detail add-on gel and clear draw at the same opacities: that condition finds nothing these do not.)
+  const restTracks = solids.map((solid) => tracksOf(scene.motions, solid.part)),
+    seeThrough = (b) => b.part.material === 'gel' || b.part.material === 'clear',
+    // the part a's label (at apart) points inside, each part's opacity given by opacity(b, k)
+    hiddenIn = (a, opacity, apart) => {
+      const labelPoint = add(a.part.anchor, offsetAt(a, apart));
+      return solids.find(
+        (b, k) =>
           b !== a &&
           b.closed &&
           !b.part.xray &&
-          b.part.alpha >= 0.99 &&
+          opacity(b, k) >= 0.99 &&
           !allowed(a.part.id, b.part.id) &&
-          inBox(b, sub(labelPoint, offsetAt(b, 1))) &&
-          depthIn(b, sub(labelPoint, offsetAt(b, 1))) > tolerance,
+          inBox(b, sub(labelPoint, offsetAt(b, apart))) &&
+          depthIn(b, sub(labelPoint, offsetAt(b, apart))) > tolerance,
       );
-    if (hiding)
+    },
+    atRest = (b, k) => b.part.alpha * fadeOf(restTracks[k], {}),
+    labelled = solids.filter((a) => a.part.name && a.part.label !== false),
+    hiddenAtRest = new Set();
+  for (const a of labelled) {
+    let hiding = hiddenIn(a, atRest, 1);
+    if (hiding) {
+      hiddenAtRest.add(a);
       problems.push({
         path: path(a.part),
         message: `the label of ${a.part.id} points inside ${hiding.part.id} when taken apart, where no one sees it: give the part a label point ("label": [x, y, z]) on its visible surface`,
       });
+    } else if ((hiding = hiddenIn(a, (b, k) => (seeThrough(b) ? 1 : b.part.alpha) * fadeOf(restTracks[k], {}), 1)))
+      problems.push({
+        path: path(a.part),
+        message: `the label of ${a.part.id} points inside ${hiding.part.id} under high contrast (prefers-contrast or forced colours draw gel and clear opaque), where no one sees it: give the part a label point ("label": [x, y, z]) outside it`,
+      });
   }
+  (Array.isArray(scene.steps) ? scene.steps : []).forEach((step, n) => {
+    if (!step || !Array.isArray(step.labels)) return;
+    const state = stepState(scene, step),
+      values = Object.fromEntries((scene.motions || []).map((motion) => [motion.id, state.motion(motion)])),
+      faded = (b, k) => b.part.alpha * fadeOf(restTracks[k], values);
+    for (const a of labelled) {
+      const k = solids.indexOf(a);
+      if (hiddenAtRest.has(a) || !step.labels.some((name) => name === a.part.id || name === a.part.group)) continue;
+      if (state.hidden(a.part) || faded(a, k) < 0.05) continue;
+      // (taken apart, as at rest; only what the step's fade makes opaque where at rest it is not: the fade's doing)
+      const hiding = hiddenIn(a, (b, j) => (faded(b, j) >= 0.99 && atRest(b, j) < 0.99 ? 1 : 0), 1);
+      if (hiding)
+        problems.push({
+          path: `steps[${n}]`,
+          message: `${step.id ? `step ${step.id}` : `step ${n + 1}`} names the label of ${a.part.id}, which points inside ${hiding.part.id} there (faded in by the step's motions, fade), where no one sees it: give the part a label point ("label": [x, y, z]) outside it, or leave it out of the step's labels`,
+        });
+    }
+  });
+  // L3 (a warning): seams drawn in pen closer than 4 px at the first view, on a stage options.stageWidth wide (640 by
+  // default, lk3d render's; lessonkit passes its narrowest, 288): they would read as a grey smear. The model fills about
+  // nine tenths of the stage's width at its first view.
+  const pxPerUnit = (0.9 * (options.stageWidth || 640)) / (2 * (built.radius || 1));
+  (scene.parts || []).forEach((part, i) =>
+    (part.shapes || []).forEach((shape, j) => {
+      const seams = shape && shape.seams;
+      if (!seams || !seams.pen) return;
+      const planes = seamPlanes(seams),
+        size = [part.scale, shape.scale].reduce((m, v) => m * (Array.isArray(v) ? Math.max(...v) : (v ?? 1)), 1),
+        gaps = [];
+      // parallel planes: the gap between offsets; meridians (through x): the arc between them, at the shape's radius
+      const groups = new Map();
+      for (const [x, y, z, d] of planes) {
+        const key = [x, y, z].map((v) => v.toFixed(3)).join();
+        groups.set(key, [...(groups.get(key) || []), d]);
+      }
+      for (const offsets of groups.values()) {
+        offsets.sort((a, b) => a - b);
+        for (let k = 1; k < offsets.length; k++) gaps.push(offsets[k] - offsets[k - 1]);
+      }
+      const meridians = planes.filter((p) => Math.abs(p[0]) < 1e-9 && Math.abs(p[3]) < 1e-9).length;
+      if (meridians > 1) {
+        const b = built.parts[i] && built.parts[i].max,
+          radius = b ? Math.max(...[1, 2].map((a) => (built.parts[i].max[a] - built.parts[i].min[a]) / 2)) : 1;
+        gaps.push((Math.PI * radius) / meridians);
+      }
+      if (!gaps.length) return;
+      const px = Math.min(...gaps) * size * pxPerUnit;
+      if (px < 4)
+        problems.push({
+          path: `parts[${i}].shapes[${j}].seams`,
+          level: 'warning',
+          message: `${part.id}: its pen seams are ${px.toFixed(1)} px apart at the first view on a ${options.stageWidth || 640} px stage: closer than 4 px they read as a grey smear (fewer seams, or pen: false to draw them in studio only)`,
+        });
+    }),
+  );
+  // L4 (a warning): a studioColor far from the part's color (ΔE over 40, lightness counted): the studio look shows
+  // another part than the pen and ink looks do
+  (scene.parts || []).forEach((part, i) => {
+    if (!part || !part.color || !part.studioColor) return;
+    const delta = deltaE(part.color, part.studioColor);
+    if (delta > 40)
+      problems.push({
+        path: `parts[${i}]`,
+        level: 'warning',
+        message: `${part.id}: its studioColor (${part.studioColor}) is far from its color (${part.color}), ΔE ${delta.toFixed(0)}: the studio look shows another part than the drawn ones; bring them within 40, or say why with the scene`,
+      });
+  });
   // L5: light from a part almost not there (emit under opacity 0.2), and gel or clear drawn opaque (opacity 1: give it
   // an opacity below 1, or another material)
   for (const part of built.parts) {
@@ -553,7 +651,9 @@ if (direct) {
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => (text += chunk));
   process.stdin.on('end', () => {
-    const result = lint(JSON.parse(text));
+    // (a scene, or { scene, options }: lessonkit gives its narrowest stage, options.stageWidth)
+    const input = JSON.parse(text),
+      result = input && input.scene && input.options ? lint(input.scene, input.options) : lint(input);
     console.log(JSON.stringify(result.summary));
     for (const problem of result.problems) console.log(JSON.stringify(problem));
     process.exitCode = result.problems.some((problem) => problem.level !== 'warning') ? 1 : 0;

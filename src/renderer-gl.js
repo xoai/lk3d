@@ -1012,7 +1012,7 @@ function glRenderer(gl, scene, options = {}) {
           const perBatch = detailGiven() && detailGiven().perBatch;
           for (const batch of part.batches) {
             bindBatch(prog, batch);
-            if (perBatch && batch.detailShape) perBatch(gl, prog, batch, part);
+            if (perBatch) perBatch(gl, prog, batch, part); // (each batch: one with seams sets them, any other clears them)
             if (cull && batch.mesh.twoSided) {
               gl.disable(gl.CULL_FACE);
               drawBatch(batch);

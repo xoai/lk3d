@@ -554,3 +554,83 @@ test('L5: light from a part almost not there, and gel or clear at opacity 1, are
   ])
     assert.deepEqual(one(part), [], JSON.stringify(part));
 });
+
+test('L2: a label hidden under high contrast (gel and clear drawn opaque), and one a step names that its fade hides, are errors saying so', () => {
+  const scene = (shell, more = {}) => ({
+    parts: [
+      { id: 'floor', name: 'Floor', at: [0, -0.1, 0], shapes: [{ box: [4, 0.2, 4] }] },
+      { id: 'shell', name: 'Shell', at: [0, 0.8, 0], shapes: [{ ellipsoid: [0.8, 0.7, 0.8] }], ...shell },
+      { id: 'core', name: 'Core', at: [0, 0.8, 0], shapes: [{ box: [0.3, 0.3, 0.3] }] },
+    ],
+    check: { float: true },
+    ...more,
+  });
+  const contrast = lint(scene({ material: 'gel', opacity: 0.6 })).problems;
+  assert.ok(
+    contrast.some((p) => /core/.test(p.message) && /shell/.test(p.message) && /contrast/.test(p.message)),
+    JSON.stringify(contrast),
+  );
+  assert.ok(
+    !lint(scene({ material: 'membrane', opacity: 0.6 })).problems.some((p) => /label/.test(p.message)),
+    'a membrane stays see-through',
+  );
+  // the shell fades in: invisible at the motion's start, opaque at its end
+  const fading = scene(
+    { material: 'paint' },
+    {
+      motions: [
+        {
+          id: 'show',
+          range: [0, 1],
+          tracks: [
+            {
+              parts: ['shell'],
+              move: [
+                [0, [0, 0, 0]],
+                [1, [0, 0, 0]],
+              ],
+              fade: [
+                [0, 0],
+                [1, 1],
+              ],
+            },
+          ],
+        },
+      ],
+      steps: [
+        { id: 'before', labels: ['core'], motion: { show: 0 } },
+        { id: 'after', labels: ['core'], motion: { show: 1 } },
+      ],
+    },
+  );
+  const found = lint(fading).problems.filter((p) => /label/.test(p.message));
+  assert.deepEqual(
+    found.map((p) => p.path),
+    ['steps[1]'],
+    JSON.stringify(found),
+  );
+});
+
+test('L3: pen seams closer than 4 px at the first view warn, on the stage width given (640 by default); seams in studio only do not', () => {
+  const scene = (gap, pen = true) => ({
+    view: { yaw: 0, pitch: 0 },
+    parts: [{ id: 'body', shapes: [{ box: [10, 1, 1], seams: { rings: [-gap / 2, gap / 2], pen } }] }],
+  });
+  const warned = (s, o) => lint(s, o).problems.some((p) => p.level === 'warning' && /seams/.test(p.message));
+  assert.ok(warned(scene(0.01)), 'close seams, 640 px');
+  assert.ok(!warned(scene(0.1)), 'farther, 640 px');
+  assert.ok(warned(scene(0.1), { stageWidth: 288 }), 'the same on 288 px');
+  assert.ok(!warned(scene(0.01, false)), 'not drawn in pen');
+});
+
+test('L4: a studioColor far from its color (ΔE over 40) warns; a near one does not', () => {
+  const one = (color, studioColor) =>
+    lint({ parts: [{ id: 'a', color, studioColor, shapes: [{ box: [1, 1, 1] }] }] }).problems.filter((p) =>
+      /studioColor/.test(p.message),
+    );
+  const far = one('#d08a3a', '#c4c8cc');
+  assert.equal(far.length, 1);
+  assert.equal(far[0].level, 'warning');
+  assert.match(far[0].message, /ΔE \d+/);
+  assert.deepEqual(one('#d08a3a', '#d49444'), []);
+});

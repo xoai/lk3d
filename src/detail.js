@@ -72,7 +72,26 @@ export const lookGaps = (/** @type {Record<string, Record<string, string>>} */ t
 
 // ---- the shaders' slots (shaders.js fills them before compiling)
 // declarations: the part's kind and coat (uDet), its brushed axis in the world (uAxis), its subsurface colour (uSub)
-const MATERIAL = `uniform vec4 uDet; uniform vec3 uAxis; uniform vec4 uSub;`;
+// and seams: up to 16 planes in the shape's own frame (uSeam: normal, offset), uSeamW (width, depth, how many, pen),
+// uLocal from the batch's coordinates to that frame; seam() is how much of a groove a fragment is in (0 to 1)
+const MATERIAL = `uniform vec4 uDet; uniform vec3 uAxis; uniform vec4 uSub;
+uniform vec4 uSeam[16]; uniform vec4 uSeamW; uniform mat4 uLocal;
+float seam() {
+  if (uSeamW.z < 0.5) return 0.0;
+  vec3 p = (uLocal * vec4(vO, 1.0)).xyz;
+  float g = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (float(i) >= uSeamW.z) break;
+    float d = abs(dot(uSeam[i].xyz, p) - uSeam[i].w);
+#ifdef GL2
+    float f = fwidth(d);
+#else
+    float f = uSeamW.x * 0.25;
+#endif
+    g = max(g, 1.0 - smoothstep(uSeamW.x * 0.5, uSeamW.x * 0.5 + f, d));
+  }
+  return g;
+}`;
 // studio (WebGL 2): after the light is summed (col, linear, exposed), before tone mapping
 const LIGHT = `
 if (uDet.x > 0.5) {
@@ -90,15 +109,18 @@ if (uDet.x > 0.5) {
     al = mix(al, 1.0, pow(1.0 - NoV, 3.0) * 0.6);
   }
 }
+col *= 1.0 - clamp(0.35 + uSeamW.y * 15.0, 0.35, 0.75) * seam();
 if (uSub.w > 0.5) col += toLinear(uSub.rgb) * (0.18 * max(0.0, 0.6 - NoL) + 0.6 * pow(max(dot(V, -L), 0.0), 4.0) * (1.0 - NoV)) * sh * uExposure;
 `;
 // pen: polished one tone cooler; clear one fixed highlight stroke
 const PEN = `
+if (uSeamW.w > 0.5 && al > 0.99) col = mix(col, uColor, seam());
 if (uDet.x > 1.5 && uDet.x < 2.5) col *= vec3(0.96, 0.98, 1.02);
 if (uDet.x > 4.5) col = mix(col, vec3(1.0), smoothstep(0.93, 0.95, dot(N, normalize(vec3(-0.5, 0.6, 0.6)))));
 `;
 // ink: gel and clear without hatching (their colour lit in bands, the paper's grain), clear's highlight stroke inked
 const INK = `
+if (uSeamW.w > 0.5 && al > 0.99) col = mix(col, uColor, seam());
 if (uDet.x > 3.5) {
   col = mix(C * lit + vec3(0.06) * rim, uPaper, 0.08);
   if (uDet.x > 4.5) col = mix(col, uPaper, smoothstep(0.93, 0.95, dot(N, normalize(vec3(-0.5, 0.6, 0.6)))));
@@ -338,6 +360,26 @@ function shade(/** @type {any} */ mesh, /** @type {any} */ spec) {
   return mesh;
 }
 
+// a shape's seams as planes [nx, ny, nz, offset], in its own frame: rings across x, meridians through the x axis (a
+// meridian's plane carries its opposite too: angles a and a + 180 are one plane), and planes given; at most 16
+export function seamPlanes(/** @type {any} */ spec) {
+  const planes = (spec.rings || []).map((/** @type {number} */ x) => [1, 0, 0, x]),
+    m = spec.meridians,
+    angles = Array.isArray(m) ? m : m ? Array.from({ length: m }, (_, k) => (360 * k) / m) : [],
+    seen = new Set();
+  for (const a of angles) {
+    const key = Math.round((((a % 180) + 180) % 180) * 1000);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    planes.push([0, -Math.sin(a * D2R), Math.cos(a * D2R), 0]);
+  }
+  for (const p of spec.planes || []) {
+    const n = unit(p.normal) || [1, 0, 0];
+    planes.push([...n, p.offset || 0]);
+  }
+  return planes.slice(0, 16);
+}
+
 /** @param {any} builders the core's builders (Mesh, M, SHAPES) @returns {Record<string, any>} what the add-on adds */
 export function make(builders) {
   const axes = { x: 0, y: 1, z: 2 },
@@ -362,6 +404,25 @@ export function make(builders) {
     shapes,
     materials: MATERIALS,
     slots: { material: MATERIAL, light: LIGHT, pen: PEN, ink: INK },
+    // a batch's seams (a shape with seams is a batch of its own, out of the groups), or none
+    perBatch(/** @type {WebGLRenderingContext} */ gl, /** @type {any} */ prog, /** @type {any} */ batch) {
+      const u = prog.uniforms;
+      if (!u.uSeamW) return;
+      const spec = batch.detailShape && batch.detailShape.seams,
+        planes = spec ? seamPlanes(spec) : [];
+      gl.uniform4f(
+        u.uSeamW,
+        spec ? (spec.width ?? 0.02) : 0,
+        spec ? (spec.depth ?? 0.01) : 0,
+        planes.length,
+        spec && spec.pen ? 1 : 0,
+      );
+      if (!planes.length) return;
+      const data = new Float32Array(64);
+      planes.forEach((p, k) => data.set(p, 4 * k));
+      gl.uniform4fv(u['uSeam[0]'] || u.uSeam, data);
+      gl.uniformMatrix4fv(u.uLocal, false, batch.local);
+    },
     // a part's kind, coat, axis (in the world: its matrix's column) and subsurface colour, before it is drawn
     perPart(/** @type {WebGLRenderingContext} */ gl, /** @type {any} */ prog, /** @type {any} */ part) {
       const u = prog.uniforms;

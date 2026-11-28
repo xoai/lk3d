@@ -3,9 +3,9 @@
 lk3d follows [semantic versioning](https://semver.org): before 1.0, a minor version (0.x.0) may change the scene
 format or the API, and says how to move.
 
-## Unreleased
+## 0.9.0 (28 November 2026)
 
-**Realism** (lk3d 0.9.0, in progress): new materials, surface detail, a brighter studio and open-data models, in a
+**Realism**: new materials, surface detail, a brighter studio and open-data models, in a
 new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
 
 - **The scene format names realism's fields.** `brushed-metal`, `polished`, `coated`, `gel` and `clear`; a part's

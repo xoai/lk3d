@@ -134,13 +134,15 @@ export function makeDom(c) {
       if (whose || k) credit.append('. ');
       credit.append(c.words_[word]);
       Object.entries(c.spec_[kind]).forEach(([name, asset], index) => {
-        if (index) credit.append('; ');
-        credit.append(
-          link(asset.title || name, asset.url),
-          `, ${asset.author}, ${asset.license}` +
+        const title = asset.title || name,
+          rest =
+            `, ${asset.author}, ${asset.license}` +
             (asset.modified ? c.words_.modified : '') +
-            ({ ai: c.words_.ai, photo: c.words_.photo, made: c.words_.made }[asset.source] || ''),
-        );
+            (c.words_[asset.source] || ''); // (ai, photo and made have words; scan, dataset and artist none)
+        // (an entry whose words the credit already says, as a model cut into several files with one title: said once)
+        if (index && credit.textContent.includes(title + rest)) return;
+        if (index) credit.append('; ');
+        credit.append(link(title, asset.url), rest);
       });
     });
     c.host_.append(credit);

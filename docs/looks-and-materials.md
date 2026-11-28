@@ -114,6 +114,11 @@ soft wash (only the page's `glow` gives a part its full colour) and shows a halo
   softboxes with sharper edges (so polished and clear parts show window-like highlights), a rim light from behind and
   above (specular and wrap only, no shadow), and a floor under the dark tones (a minimum of ambient light, so a lit part
   does not sink into the dark). None of these adds a full-screen pass.
+- **Seams, shading and textures on a shape** (the detail add-on; [shapes](shapes.md), [models](models.md)): `seams`
+  are panel gaps drawn as grooves in studio (rings, meridians, planes, at most 16 a shape), and as thin lines in pen and
+  ink only when the seam says `pen: true` and the shape is drawn solid; `shade` runs colour along one of the shape's
+  axes (in pen at the part's wash); a `texture` lays a small WebP picture on the shape in its own frame, in studio only
+  once decoded, every other look showing the part's `color`. Without the add-on a shape draws with none of them.
 - **`exposure`** (0.5 to 2, 1 by default): the studio picture brighter or darker, with or without the add-on.
 - **A dark muddle is said**: `lk3d render` warns when more than 35 % of a studio picture's model pixels are near black
   (L6), in its output and in `render.json`; lessonkit's review sheet shows it beside the picture.

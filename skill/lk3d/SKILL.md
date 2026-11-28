@@ -25,8 +25,11 @@ own guides: [scene format](../../docs/scene-format.md), [shapes](../../docs/shap
   and shape), then the geometry: parts that run into each other while the model is taken apart, parts hanging in the
   air, labels that point inside another part; a molecule's bonds against its atoms' covalent radii and its atoms'
   valences (give an ion's atom its `charge`; excuse a drawing made of atoms that is not a molecule under
-  `check.molecule`). It prints the scene's size (parts, shapes placed, triangles). It must say **no problems** before
-  you hand anything over.
+  `check.molecule`). With realism's detail it also checks a textured part has a `color` (L1), no label is hidden
+  under high contrast or a step's fade (L2), pen seams are not packed closer than 4 px (L3), `studioColor` keeps
+  `color`'s hue (L4), and `emit`, `gel` and `clear` have an opacity that shows them (L5); `render` warns of a studio
+  picture that is a dark muddle (L6). It prints the scene's size (parts, shapes placed, triangles). It must say **no
+  problems** before you hand anything over.
 - **Measure** what the words around the figure state (a bond angle, a radius, a gap, a count of blades) with
   `lk3d/measure` rather than trusting the numbers you typed: each value comes with its error. In lessonkit, a figure's
   `measures:` and a claim's `{measure: {of, value, unit}}` do it, and `{m:ID}` prints a measure into a note.
@@ -118,7 +121,8 @@ every number in scene units with one scale for the whole object, and say what is
 - **Living and grown forms** (cells, neurons, organs): pen or studio, perspective. Soft shapes get no edge lines.
 - `studio` when materials (metal, glass, tissue, a textured scan) are the point; `ink` for a drawn, warmer page.
   Realism's materials (the detail add-on): `brushed-metal`, `polished`, `coated` (`coat`), `gel` and `clear` (each with
-  an `opacity` below 1), and `subsurface` for skin and tissue; each still reads in pen.
+  an `opacity` below 1), and `subsurface` for skin and tissue; each still reads in pen. Its shapes and detail (`hull`,
+  `bevel`, `seams`, `shade`, `texture`) and when to reach for them: [craft](references/craft.md#realism-the-detail-add-on).
 - A `theme` (`light`, `dark`, `blueprint`, `sepia`) only if the page around it asks for one.
 - **Dimensions** where a size or an angle is the point (a stroke, a focal length, a slope): `dimensions` with the
   points as the model has them (on a part, `{part, at}`, if it moves), an `offset` that keeps the line clear of the

@@ -87,8 +87,9 @@ pack` (a zip to upload). The guides are also in [llms.txt](https://xoai.github.i
 
 |                                                                                                                                   | Minified | Gzipped |
 | --------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| lk3d                                                                                                                              | 174 KB   | 67.4 KB |
-| lk3d with the glTF reader (the models add-on), as three.js below has its loader                                                   | 182 KB   | 71.3 KB |
+| lk3d                                                                                                                              | 191 KB   | 74.5 KB |
+| lk3d with the glTF reader (the models add-on), as three.js below has its loader                                                   | 199 KB   | 78.5 KB |
+| lk3d with realism's materials and shapes (the detail add-on)                                                                      | 201 KB   | 79.4 KB |
 | three.js r187, the smallest page                                                                                                  | 522 KB   | 131 KB  |
 | three.js r187 with what lk3d does (PBR and glass, shadows, environment, controls, picking, glTF, labels, bloom, shape generators) | 708 KB   | 181 KB  |
 
@@ -122,7 +123,10 @@ copy of `dist/lk3d.min.js` next to the page. A page that shows a glTF model also
 `dist/lk3d-models.min.js` (a scene with a model is refused without it, and says so), and a page that draws surfaces or
 arrows (`fig.surface`, `fig.arrows`), or a card over the stage (`card: true`), loads the live add-on after it,
 `dist/lk3d-live.min.js` (without it they are refused, naming it). A page whose scene has sequences, or that plays the
-steps by themselves (`fig.tour`), loads the story add-on after it, `dist/lk3d-story.min.js`. A project with a bundler installs it and imports it (the module has the reader, surfaces and arrows):
+steps by themselves (`fig.tour`), loads the story add-on after it, `dist/lk3d-story.min.js`. A page that wants realism's materials (`brushed-metal`,
+`polished`, `coated`, `gel`, `clear`), its shapes and surface detail (`hull`, `bevel`, `seams`, `shade`, `texture`) or
+the brighter studio loads the detail add-on after it, `dist/lk3d-detail.min.js`: without it each material draws its
+fallback, a shape its plain form, and a `hull` is refused, naming it. A project with a bundler installs it and imports it (the module has the reader, surfaces and arrows):
 
 ```sh
 npm install lk3d

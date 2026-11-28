@@ -80,18 +80,40 @@ ended.
 - Materials (`metal`, `paint`, `plastic`, `glass`, `rubber`, `tissue`, …) matter in the studio look; glass may bend
   light (`refract`).
 
-## Motion
+## Realism: the detail add-on
 
-The page drives motion: `set({spin})` (degrees) turns parts with `spin`, `glow` lights a part, `flow` runs streaks
+A page that loads `lk3d-detail.min.js` (lessonkit's 3D pages do) draws more; without it each of these falls back to
+something plainer, and a `hull` is refused. Reach for them where the real object has them, never as decoration.
 
-**Seams** (`seams: {rings, meridians, planes, width, pen}` on a shape, the detail add-on): panel gaps, plates, scale
-rows, drawn as grooves in studio. Mark `pen: true` only for the few a reader should see in the drawing (a robot's
-shell plates); leave scale rows and fine panels to studio. Pen never draws them on a see-through shape.
+- **Materials.** `brushed-metal` (its streaks across the part's `axis`: a turned shaft along it), `polished` (a mirror,
+  for a few parts at most), `coated` (paint under a lacquer, `coat` 0 to 1: a car body, a casing), `gel` (a jellyfish
+  bell, a cell's cytoplasm) and `clear` (glass, a lens, a window pane), both with `opacity` 0.4 to 0.7 (L5). Give
+  skin, tissue, membranes and gel a `subsurface` colour (a pink under skin, a green under a leaf) when the light
+  through them is the point.
+- **`hull`** for one smooth body along x: a fish, a hull, a fuselage, a seed. Rows `[x, top, bottom, half-width]` from
+  nose to tail, as many as its outline needs (a dozen is plenty); `smooth` rounds between them. A `window` opens the
+  flank to show what is inside, and a second part with the same hull, `window` and `pane: true` is the glass over it.
+- **`bevel: r`** on a `box` or an `extrude` whose real edges are rounded (a phone, a cast housing): small, a tenth of
+  the thinnest side at most. Pen still draws the edge.
+- **Seams** (`seams: {rings, meridians, planes, width, pen}` on a shape): panel gaps, plates, scale rows, drawn as
+  grooves in studio, at most 16 a shape. Mark `pen: true` only for the few a reader should see in the drawing (a
+  robot's shell plates); leave scale rows and fine panels to studio (L3). Pen never draws them on a see-through shape.
+- **`shade: {along, colors}`** for colour that changes across a body (a fish dark above and pale below, a leaf's
+  ribs): two to four colours; the part's `color` stays what the drawn looks and the card show.
+- **`texture`** for a small picture the eye expects (a fish's scales, bark, a printed label), at most 512 px and 64 KB,
+  credited under the scene's `textures`; the part keeps a `color`, the texture's main colour (L1), which every look but
+  studio shows.
+- **Studio's light.** `env: 'bright'` on a light page; `exposure` above 1 when a dark subject sinks (lk3d render warns
+  of more than 35 % near black, L6). Keep `studioColor` near `color` (L4).
 
 **`emit` or `glow`?** `emit` is light a part gives all the time (a lamp, a spark, a hot filament): lit from the start,
 and the page's `glow` only raises it. A part the page or a step must switch fully off (a nerve segment that fires and
 stops) has no `emit`: light it with `glow` alone. In pen an `emit` part keeps its wash; full colour is for what the
 page lights.
+
+## Motion
+
+The page drives motion: `set({spin})` (degrees) turns parts with `spin`, `glow` lights a part, `flow` runs streaks
 of air or blood along paths (`amount` and `speed` follow the page's numbers), handles let the reader turn or slide a
 part. Motion follows the true model (a fan's speed from the throttle, a current from the generator's angle), and stops
 for a reader who asks for less motion. Air or gas outside a machine (the jet leaving a nozzle, the air drawn into an intake, a

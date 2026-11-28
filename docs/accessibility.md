@@ -18,6 +18,10 @@ is still to try).
 - **The page's own drags** (`onPress`) have no keyboard path of their own: a page that lets the reader drag a part
   this way gives the keyboard another, a slider or a button that does the same (the pendulum's angle and Release, the
   ripple tank's point P as a plane handle).
+- **High contrast.** Under `prefers-contrast: more` or forced colours (Windows' contrast themes), parts of the
+  see-through materials, `gel` and `clear` (and their fallbacks without the detail add-on), are drawn opaque with their
+  outline, so nothing the reader needs is a faint wash; the figure redraws as soon as the setting changes. `lk3d check`
+  refuses a label that would then point inside such a part, where no one sees it (L2).
 - **Reduced motion.** With `prefers-reduced-motion`, glides and flicks are cut short (`LK3D.reduce`).
 - **The tour** (the story add-on) is a button in the steps panel, "Play the steps" (`aria-pressed`), between Back and
   Next; the tour pauses as soon as the reader touches the figure, a key or a control, and never takes the focus. A

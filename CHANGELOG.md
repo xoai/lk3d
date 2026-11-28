@@ -60,9 +60,11 @@ new add-on, `dist/lk3d-detail.min.js`, through hooks in the core.
   draws the environment again and redraws.
 - **Credits for textures and atom blocks**, each kind in its own words ("Surface pictures", "Structure"), and every
   asset a tool changed credited as such ("modified", "đã chỉnh sửa"), as CC BY and BY-SA ask; a photograph and a
-  texture made by the author say so. **Bevel marks:** a shape may mark edges the pen look draws whatever their angle.
-- **The detail and atoms add-ons as scripts**, `dist/lk3d-detail.min.js` and `dist/lk3d-atoms.min.js`, each joining
-  through `LK3D.use` and doing nothing inside the crease-shading worker; both empty so far (0.3 KB each).
+  texture made by the author say so. An entry whose words the credit already says (one model cut into several files,
+  each given the same `title`) is said once. **Bevel marks:** a shape may mark edges the pen look draws whatever their angle.
+- **The detail and atoms add-ons as scripts**, `dist/lk3d-detail.min.js` (4.9 KB gzipped, budget 5 KB) and
+  `dist/lk3d-atoms.min.js`, each joining through `LK3D.use` and doing nothing inside the crease-shading worker; the
+  atoms add-on stays empty (0.3 KB) until a phone's GPU is measured drawing 6J5I's atoms.
 - **The core's budget: 74.5 KB**, from 72.9 (73.7 for the registry, emit, exposure and high contrast, 74.3 for the
   slots and hooks, then 74.5 for the credits and bevel marks): the second measured step of the user's decision of
   2026-11-23, at its ceiling of 74.5 KB over 0.8.0 and 0.9.0, each to the code's measured need (76,285 bytes).

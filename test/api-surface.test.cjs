@@ -1,5 +1,5 @@
 // The public surface lk3d offers a page, recorded in test/api-surface.json: the keys of LK3D, a figure's methods and
-// getters, <lk3d-figure>'s attributes and events, the scene format's keys (top level, part, step), and what each
+// getters, <lk3d-figure>'s attributes and events, the scene format's keys (top level, part, step, shape), and what each
 // module subpath exports (lk3d/validate, lk3d/lint, lk3d/measure…). A change to any
 // of them fails here until api-surface.json is updated in the same commit, so every change to the surface is seen in
 // review. To record a change you mean:   API_SURFACE_WRITE=1 node --test test/api-surface.test.cjs
@@ -53,6 +53,7 @@ async function surface() {
       top: Object.keys(schema.properties).sort(),
       part: Object.keys(schema.$defs.part.properties).sort(),
       step: Object.keys(schema.$defs.step.properties).sort(),
+      shape: Object.keys(schema.$defs.shape.properties).sort(),
     },
   };
 }

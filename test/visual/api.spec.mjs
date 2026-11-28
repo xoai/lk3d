@@ -3687,6 +3687,28 @@ test('the credit under a figure names its models, textures and atom blocks in th
   );
 });
 
+test('the credit says an entry whose words it already says once: one model cut into files with one title', async ({
+  page,
+}) => {
+  const credit = await page.evaluate(async () => {
+    const t = {
+      data: 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==',
+      title: 'Scales',
+      author: 'A',
+      license: 'CC0',
+      source: 'photo',
+    };
+    window.scene = {
+      textures: { t, u: { ...t }, v: { ...t, author: 'B' }, w: { ...t } },
+      parts: [{ id: 'b', shapes: [{ box: [1, 1, 1] }] }],
+    };
+    const fig = mountIt({ locale: 'en' });
+    await fig.ready;
+    return document.querySelector('#g .lk3d-credit').textContent;
+  });
+  expect(credit).toBe('Surface pictures: Scales, A, CC0 (a photograph); Scales, B, CC0 (a photograph)');
+});
+
 test("a texture that cannot be decoded leaves its part's colour, and the figure still becomes ready", async ({
   page,
 }) => {

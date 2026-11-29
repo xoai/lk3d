@@ -158,6 +158,42 @@ the time for the materials and gel scenes, about 1 to 1.6 ms a frame more, which
 phone bench proves CPU cost only; a real low-end phone is the measure still to take ("Devices still to measure").
 Nothing new runs on the CPU per frame: the add-on's work is in the shaders and in building shapes once.
 
+## Atoms as spheres: the gate (lk3d-realism, stage 19)
+
+Before the atoms add-on is written, one question: can a phone's GPU draw a structure's atoms as impostor spheres
+(a quad an atom, the sphere drawn in its fragment shader, as `BALL_FS` draws balls) within a frame? The prototype is
+`test/bench/atoms.mjs`, not the add-on: 6J5I (ATP synthase, CC0) read by `lk3d atoms` into an `.lka` block, every
+kept atom at its van der Waals radius (or a residue bead, radius 2.4 Å, at each Cα), on a phone's stage (390 CSS px at
+2.75 device px per px, 1,073 px square), orthographic, the whole structure fitted to the width and turned a step each
+frame. `gl_FragDepth` above 4 px of radius; below it a flat disc with an ink rim, which keeps early depth. Each frame
+is drawn and waited for (a one-pixel read), so its time is the renderer's work, not the screen's rate. Median / 95th
+percentile, 30 frames, 29 November 2026; the fragment count is every quad's disc, overlaps included (at most).
+
+| Level, quads                    | Resolution  | Radius | Fragments | Software (SwiftShader, M3 Pro CPU) | Apple M3 Pro GPU (Metal) |
+| ------------------------------- | ----------- | ------ | --------- | ---------------------------------- | ------------------------ |
+| 38,139 atoms, instanced         | 1 (sphere)  | 7 px   | 5.8 M     | 383 / 387 ms                       | 1.4 / 2.5 ms             |
+| 38,139 atoms, instanced         | 0.55 (disc) | 3.8 px | 1.75 M    | 380 / 402 ms                       | 0.9 / 1.0 ms             |
+| 38,139 atoms, six vertices each | 1 (sphere)  | 7 px   | 5.8 M     | 11.7 / 12.1 ms                     | 1.0 / 1.1 ms             |
+| 38,139 atoms, six vertices each | 0.55 (disc) | 3.8 px | 1.75 M    | 7.7 / 7.9 ms                       | 0.6 / 0.7 ms             |
+| 5,213 residue beads, instanced  | 1 (sphere)  | 10 px  | 1.7 M     | 53 / 54 ms                         | 0.4 / 0.5 ms             |
+| 5,213 residue beads, instanced  | 0.55        | 5.6 px | 0.5 M     | 52 / 53 ms                         | 0.3 / 0.4 ms             |
+
+What it says:
+
+- **The fragments fit in software.** 5.8 M fragments of spheres with their depth written take 11.7 ms a frame drawn in
+  software, 7.7 ms as discs at the adaptive resolution's 0.55: within a 60 Hz frame (16.7 ms), with room for the rest
+  of the figure. The review's estimate for 6J5I was 6 to 9 M fragments and 10 to 30 ms on a low-end Mali or Adreno;
+  the count is 5.8 M here.
+- **Instancing is what software cannot do.** SwiftShader spends about 10 µs an instance whatever its size (380 ms for
+  the atoms at either resolution, 53 ms for 5,213 beads), so it is no stand-in for a GPU's instancing, and it is the
+  renderer Chrome falls back to on a GPU it blocks. The same atoms expanded to six vertices each (2.3 MB on the GPU
+  against 0.3 MB) take 11.7 ms. So the add-on should expand its quads where WebGL 2 runs in software (the renderer's
+  name says SwiftShader or llvmpipe), as WebGL 1's point sprites already go without instancing.
+- **What is still to measure: a real low-end phone.** Software on a laptop's twelve cores is not a Mali's fill rate.
+  Open `test-results/bench-atoms.html` (written by the bench; one file, the structure inside it) on the phone, keep
+  it in front, press Run, and add its rows here. The gate opens (stage 20, the add-on) only if the phone's atoms rows,
+  at resolution 1 or at 0.55, hold a frame.
+
 ## Many parts
 
 How far lk3d scales with the number of parts, measured with `node lessonkit/js/bench.cjs`: n small assemblies on a
@@ -230,4 +266,5 @@ runs it nightly in lk3d's repository and by hand, and never blocks a push. On Li
 
 - A recent iPhone (the adaptive resolution and the background shader compiling were tuned on one).
 - A low-end Android phone (2 GB of memory, a Mali or Adreno 5xx GPU): the case lk3d's size and adaptive resolution
-  are for. Open the published benchmark page on it and send the JSON the page gives.
+  are for. Open the published benchmark page on it and send the JSON the page gives. The same phone decides the atoms
+  gate: `test-results/bench-atoms.html` ("Atoms as spheres", above).

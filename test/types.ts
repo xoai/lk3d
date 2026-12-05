@@ -130,6 +130,10 @@ const problems: { path: string; message: string }[] = validate(scene);
 mount(document.body, scene, { validate, maxTriangles: 1e6 });
 // @ts-expect-error validate is a function of the scene, not a switch
 mount(document.body, scene, { validate: true });
+// the built-in buttons, some left out: the look switch and the figure in words
+mount(document.body, scene, { controls: { looks: false, describe: false } });
+// @ts-expect-error only looks and describe can be left out
+mount(document.body, scene, { controls: { views: false } });
 // what a page compares with its text: an angle at atoms, a radius, pieces counted, a value at a guided step
 const measured: Measured = measure(scene, {
   angle: { angle: ['h2o.atom[1]', 'h2o.atom[0]', 'h2o.atom[2]'] },

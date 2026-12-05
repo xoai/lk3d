@@ -201,9 +201,8 @@ export interface MountOptions {
    * chooses: its eyebrow, name, note and source (the scene's part.card), and what the page adds with fig.card. Its ×
    * and Escape let the part go */
   card?: boolean;
-  /** false: no built-in buttons (nor the steps' panel, unless `steps` says otherwise). An object keeps them and leaves
-   * out the ones it sets false: `looks` (the button going round the looks), `describe` (the figure said in words) */
-  controls?: boolean | { looks?: boolean; describe?: boolean };
+  /** false: no built-in buttons (nor the steps' panel, unless `steps` says otherwise) */
+  controls?: boolean;
   /** false: no panel for the scene's steps under the figure (the page goes through them with fig.step) */
   steps?: boolean;
   /** the step the figure starts at, by its place (from 0) or id (the first); -1: before the first, the figure at its

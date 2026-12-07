@@ -143,6 +143,20 @@ export async function bundle(format = 'iife', entry = ENTRY) {
   return (await esbuild.build(options(format, entry))).outputFiles[0].text;
 }
 
+// a file of dist/ written whole beside it, then put in its place: a page or a server may read dist/ while a build
+// runs (several builds at once, in a project's tests), and a file written over in place is read half written for a
+// moment (empty, or cut off: a page without LK3D)
+/** @param {string} file @param {string} text */
+function writeWhole(file, text) {
+  const part = `${file}.${process.pid}.part`;
+  try {
+    fs.writeFileSync(part, text);
+    fs.renameSync(part, file);
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dist = path.join(HERE, 'dist');
   fs.mkdirSync(dist, { recursive: true });
@@ -154,14 +168,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     story = await bundle('iife', STORY_ENTRY),
     detail = await bundle('iife', DETAIL_ENTRY),
     atoms = await bundle('iife', ATOMS_ENTRY);
-  fs.writeFileSync(path.join(dist, 'lk3d.min.js'), iife);
-  fs.writeFileSync(path.join(dist, 'lk3d.mjs'), esm);
-  fs.writeFileSync(path.join(dist, 'lk3d-models.min.js'), models);
-  fs.writeFileSync(path.join(dist, 'lk3d-export.min.js'), exporter);
-  fs.writeFileSync(path.join(dist, 'lk3d-live.min.js'), live);
-  fs.writeFileSync(path.join(dist, 'lk3d-story.min.js'), story);
-  fs.writeFileSync(path.join(dist, 'lk3d-detail.min.js'), detail);
-  fs.writeFileSync(path.join(dist, 'lk3d-atoms.min.js'), atoms);
+  writeWhole(path.join(dist, 'lk3d.min.js'), iife);
+  writeWhole(path.join(dist, 'lk3d.mjs'), esm);
+  writeWhole(path.join(dist, 'lk3d-models.min.js'), models);
+  writeWhole(path.join(dist, 'lk3d-export.min.js'), exporter);
+  writeWhole(path.join(dist, 'lk3d-live.min.js'), live);
+  writeWhole(path.join(dist, 'lk3d-story.min.js'), story);
+  writeWhole(path.join(dist, 'lk3d-detail.min.js'), detail);
+  writeWhole(path.join(dist, 'lk3d-atoms.min.js'), atoms);
   const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(1),
     bytes = (s) => zlib.gzipSync(s, { level: 9 }).length,
     gz = (s) => (bytes(s) / 1024).toFixed(1);

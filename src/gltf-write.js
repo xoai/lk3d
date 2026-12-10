@@ -3,15 +3,39 @@
 // of its material, see-through when it is), named as the scene names it (its id and note under extras.lk3d), posed as
 // the figure is now; and, when asked, each motion as an animation of the parts it moves (joints and keys both), sampled
 // along its range at its speed. One root node holds the parts, scaled from the scene's unit to metres (glTF's).
+// A part bent by bend joints, given its bones (options.bones), is a skinned mesh: a chain of bones under its node, each
+// vertex weighted between two of them, the bones posed as the part is now and turned in each animation; without them
+// (a page's export) it is written as it is bent now.
 // Not written: textures (a textured model keeps its geometry and base colour), lines, labels, liquids' flow.
 import { flatten, buildScene } from './geometry.js';
 import { M, mulv } from './math.js';
 import { stepState } from './stepstate.js';
-import { tracksOf, motionMatrix, fadeOf } from './motion.js';
+import { tracksOf, motionMatrix, fadeOf, startOf } from './motion.js';
 import { expand, pacing } from './sequence.js';
 import { jointsOf, jointOf, solve } from './joints.js';
+import { bendsOf, spineFor, frameAt } from './bend.js';
 
 const UNIT = { mm: 0.001, cm: 0.01, dm: 0.1, m: 1, km: 1000 };
+const BONES = 8; // (a bending part's skin: bones along its spine, root to tip)
+// a frame (3 × 3, row-major, bend.js) at a point, as a column-major 4 × 4 matrix
+const frameMatrix = (frame, at) => [
+  frame[0],
+  frame[3],
+  frame[6],
+  0,
+  frame[1],
+  frame[4],
+  frame[7],
+  0,
+  frame[2],
+  frame[5],
+  frame[8],
+  0,
+  at[0],
+  at[1],
+  at[2],
+  1,
+];
 const toLinear = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4); // (glTF's colours are linear)
 
 // a rigid matrix (column-major) as translation and rotation (a unit quaternion); null when it scales or shears
@@ -39,7 +63,10 @@ export function trs(m) {
 }
 
 // built: the built scene (buildScene); options.matrix(part): where each part is now (default: as drawn);
-// options.animations: [{ name, times: [s, …], matrix(part, k): the part's matrix at the k-th time }]; options.spec and
+// options.animations: [{ name, times: [s, …], matrix(part, k): the part's matrix at the k-th time, bones(part, k): its
+// bones' own matrices then (a bending part's) }]; options.bones(part, mesh): a bending part's skin, or null: { local:
+// each bone's own matrix now (the first's in the part's frame, each next in the one before's), joints and weights (four a
+// vertex of mesh), inverseBind (a matrix a bone) }; options.spec and
 // options.pose(values, explode) → (part) → matrix: each guided step as an animation (a pose and which parts show, at
 // time 0: KHR_node_visibility through KHR_animation_pointer); options.alt; options.unit,
 // options.title, options.author and options.license (glTF's copyright: "© author, licence"); options.flatten:
@@ -66,7 +93,7 @@ export function toGLB(built, options = {}) {
     return bufferViews.length - 1;
   };
   const addAccessor = (typed, type, extra = {}) => {
-    const components = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type],
+    const components = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[type],
       componentType =
         typed instanceof Float32Array
           ? 5126
@@ -101,7 +128,10 @@ export function toGLB(built, options = {}) {
       if (Math.abs(pose.rotation[3]) < 1 - 1e-7) node.rotation = pose.rotation;
     }
   };
-  const nodeIndexOf = new Map();
+  const skins = [],
+    nodeIndexOf = new Map(),
+    // (what the animations move: each part's node, and a bending part's bones, each with its matrix at time k)
+    moving = [];
   for (const part of built.parts) {
     if (part.hidden || !part.batches.length) continue;
     const mesh = options.flatten(part);
@@ -149,6 +179,24 @@ export function toGLB(built, options = {}) {
     if (options.matrix) place(node, options.matrix(part));
     nodes.push(node);
     nodeIndexOf.set(part, nodes.length - 1);
+    const partNode = nodes.length - 1;
+    moving.push([partNode, (animation, k) => animation.matrix(part, k)]);
+    // a bending part's skin: its bones a chain under its node, the first carried as the part is
+    const skin = options.bones?.(part, mesh);
+    if (skin) {
+      attributes.JOINTS_0 = addAccessor(skin.joints, 'VEC4', { target: 34962 });
+      attributes.WEIGHTS_0 = addAccessor(skin.weights, 'VEC4', { target: 34962 });
+      const joints = skin.local.map((local, b) => {
+        const bone = { name: `${part.id}-bone-${b}` };
+        place(bone, local);
+        nodes.push(bone);
+        moving.push([nodes.length - 1, (animation, k) => animation.bones?.(part, k)[b]]);
+        return nodes.length - 1;
+      });
+      joints.forEach((joint, b) => (nodes[b ? joints[b - 1] : partNode].children = [joint]));
+      node.skin = skins.length;
+      skins.push({ joints, inverseBindMatrices: addAccessor(skin.inverseBind, 'MAT4'), skeleton: joints[0] });
+    }
   }
   // motions: a sampler per part and path (translation, rotation) that changes along the times
   let visibility = false;
@@ -158,8 +206,9 @@ export function toGLB(built, options = {}) {
       samplers = [];
     /** @type {number | null} */
     let input = null;
-    for (const [part, nodeIndex] of nodeIndexOf) {
-      const poses = animation.times.map((_, k) => trs(animation.matrix(part, k)));
+    for (const [nodeIndex, matrixAt] of moving) {
+      // (a bone of an animation that does not pose bones keeps its pose now)
+      const poses = animation.times.map((_, k) => matrixAt(animation, k)).map((matrix) => matrix && trs(matrix));
       if (poses.some((pose) => !pose)) continue;
       const moves = (path) =>
         poses.some((pose) => pose[path].some((value, i) => Math.abs(value - poses[0][path][i]) > 1e-6));
@@ -261,9 +310,10 @@ export function toGLB(built, options = {}) {
     }
   used.push('KHR_xmp_json_ld');
   const scale = UNIT[options.unit] ?? 1;
+  const held = new Set(nodes.flatMap((node) => node.children || []));
   nodes.push({
     name: options.title || 'lk3d',
-    children: nodes.map((_, i) => i),
+    children: nodes.map((_, i) => i).filter((i) => !held.has(i)),
     ...(scale !== 1 && { scale: [scale, scale, scale] }),
   });
   const json = {
@@ -284,6 +334,7 @@ export function toGLB(built, options = {}) {
     bufferViews,
     buffers: [{ byteLength: binaryLength + ((4 - (binaryLength % 4)) % 4) }],
     ...(animations.length && { animations }),
+    ...(skins.length && { skins: skins }),
     extensionsUsed: used,
     extensions: { KHR_xmp_json_ld: { packets } },
   };
@@ -321,9 +372,67 @@ export function sceneToGLB(spec, options = {}) {
   for (const part of built.parts) {
     part.tracks = tracksOf(motions, part);
     part.joint = jointOf(joints, part);
+    part.bendJoints = bendsOf(joints, part);
   }
+  const solveAt = (values) => joints && solve(joints, motions, values, options.joints || {});
+  // a bending part's bones at the motions' values (bend.js): each bone's frame on the bent spine, as its own matrix
+  // (the first's in the part's frame, each next in the one before's)
+  const bonesAt = (values) => {
+    // (a bending part has joints: solved, never null)
+    const pose = /** @type {any} */ (solveAt(values));
+    return (part) => {
+      const spine = spineFor(
+          part.bendJoints,
+          pose.value,
+          (id) => values[id] ?? startOf(motions.find((motion) => motion.id === id) || { range: [0] }),
+          (id) => options.joints?.[id] != null,
+        ),
+        frames = Array.from({ length: BONES }, (_, b) => {
+          const { at, frame } = frameAt(spine, (b * spine.length) / (BONES - 1));
+          return frameMatrix(
+            frame,
+            [0, 1, 2].map((axis) => spine.root[axis] + at[axis]),
+          );
+        });
+      return frames.map((matrix, b) => (b ? M.mul(M.invert(frames[b - 1]), matrix) : matrix));
+    };
+  };
+  // its skin: each vertex weighted between the two bones either side of it along the spine at rest
+  const bones = (part, mesh) => {
+    if (!part.bendJoints.length) return null;
+    const { root, along: given, length } = part.bendJoints[0].bend,
+      size = Math.hypot(...given),
+      along = given.map((value) => value / size),
+      gap = length / (BONES - 1),
+      joints = new Uint8Array(mesh.count * 4),
+      weights = new Float32Array(mesh.count * 4);
+    for (let v = 0; v < mesh.count; v++) {
+      const s = Math.max(
+          0,
+          Math.min(
+            length,
+            [0, 1, 2].reduce((sum, axis) => sum + (mesh.positions[3 * v + axis] - root[axis]) * along[axis], 0),
+          ),
+        ),
+        b = Math.min(BONES - 2, Math.floor(s / gap)),
+        f = s / gap - b;
+      joints.set([b, b + 1], 4 * v);
+      weights.set([1 - f, f], 4 * v);
+    }
+    // (at rest each bone is a point of the straight spine, turned nowhere)
+    const inverseBind = new Float32Array(16 * BONES);
+    for (let b = 0; b < BONES; b++)
+      inverseBind.set(
+        frameMatrix(
+          [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          root.map((value, axis) => -(value + along[axis] * gap * b)),
+        ),
+        16 * b,
+      );
+    return { local: bonesAt(now)(part), joints, weights, inverseBind };
+  };
   const poseAt = (values) => {
-    const pose = joints && solve(joints, motions, values, options.joints || {});
+    const pose = solveAt(values);
     return (part) => {
       let matrix = M.mul(M.trans(part.offset), motionMatrix(part.tracks, values));
       if (part.joint && pose) matrix = M.mul(matrix, pose.matrix.get(part.joint.id));
@@ -347,11 +456,13 @@ export function sceneToGLB(spec, options = {}) {
                 (seconds * k) / sampleCount,
               ]),
           values = paced.map(([value]) => ({ ...now, [motion.id]: value })),
-          poses = values.map(poseAt);
+          poses = values.map(poseAt),
+          bent = values.map(bonesAt);
         return {
           name: motion.stages ? motion.id : motion.name || motion.id,
           times: paced.map(([, time]) => time),
           matrix: (part, k) => poses[k](part),
+          bones: (part, k) => bent[k](part),
           ...(motion.stages && { visible: (part, k) => fadeOf(part.tracks, values[k]) >= 0.05 }),
         };
       });
@@ -365,6 +476,7 @@ export function sceneToGLB(spec, options = {}) {
       const at = poseAt(values);
       return (part) => M.mul(M.trans(mulv(part.explode, explode)), at(part));
     },
+    bones,
     unit: spec.unit,
     title: spec.title,
     author: spec.author,

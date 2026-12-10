@@ -243,3 +243,92 @@ test('a sequence exported paced, its holds as still samples, its parts faded out
   const atZero = parseGLB(sceneToGLB(scene, { motion: { up: 0 } })).json;
   assert.ok(!atZero.nodes.some((node) => node.name === 'Lid'), 'a part faded out is left out of the static export');
 });
+
+test('a bending part is written as a skinned mesh: posed at the motion, its skinned tip is the bent tip', async () => {
+  const wire = [...Array(25)].map((_, k) => [0, (-2 * k) / 24, 0]);
+  const scene = {
+    parts: [{ id: 'tua', shapes: [{ tube: wire, r: 0.1 }] }],
+    motions: [{ id: 'nhip', range: [0, 1] }],
+    joints: [
+      {
+        id: 'tua',
+        parts: ['tua'],
+        bend: { root: [0, 0, 0], along: [0, -1, 0], axis: [0, 0, 1], length: 2 },
+        drive: {
+          motion: 'nhip',
+          keys: [
+            [0, 0],
+            [1, 90],
+          ],
+        },
+      },
+    ],
+  };
+  const glb = sceneToGLB(scene, { motion: { nhip: 1 } }),
+    { json, bin: bytes } = parseGLB(glb),
+    bin = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    read = (i) => {
+      const a = json.accessors[i],
+        view = json.bufferViews[a.bufferView],
+        n = { VEC3: 3, VEC4: 4, MAT4: 16 }[a.type],
+        out = [];
+      for (let k = 0; k < a.count * n; k++)
+        out.push(
+          a.componentType === 5126
+            ? bin.getFloat32((view.byteOffset || 0) + 4 * k, true)
+            : bin.getUint8((view.byteOffset || 0) + k),
+        );
+      return out;
+    },
+    local = (node) => {
+      const [x, y, z, w] = node.rotation || [0, 0, 0, 1],
+        t = node.translation || [0, 0, 0];
+      return [
+        1 - 2 * (y * y + z * z),
+        2 * (x * y + z * w),
+        2 * (x * z - y * w),
+        0,
+        2 * (x * y - z * w),
+        1 - 2 * (x * x + z * z),
+        2 * (y * z + x * w),
+        0,
+        2 * (x * z + y * w),
+        2 * (y * z - x * w),
+        1 - 2 * (x * x + y * y),
+        0,
+        t[0],
+        t[1],
+        t[2],
+        1,
+      ];
+    };
+  const skin = json.skins[0],
+    partNode = json.nodes.findIndex((node) => node.skin === 0),
+    primitive = json.meshes[json.nodes[partNode].mesh].primitives[0];
+  let global = local(json.nodes[partNode]);
+  const globals = skin.joints.map((joint) => (global = M.mul(global, local(json.nodes[joint])))),
+    [P, J, W, IB] = [
+      primitive.attributes.POSITION,
+      primitive.attributes.JOINTS_0,
+      primitive.attributes.WEIGHTS_0,
+      skin.inverseBindMatrices,
+    ].map(read);
+  // the wire's tip at rest, (0, −2, 0), skinned: the tip of a quarter turn, (4/π, −4/π, 0)
+  const tip = [...Array(P.length / 3).keys()].find(
+      (v) => Math.abs(P[3 * v + 1] + 2) < 1e-5 && Math.hypot(P[3 * v], P[3 * v + 2]) < 1e-5,
+    ),
+    out = [0, 0, 0];
+  for (let c = 0; c < 4; c++) {
+    const w = W[4 * tip + c],
+      j = J[4 * tip + c];
+    if (!w) continue;
+    const moved = M.pt(M.mul(globals[j], IB.slice(16 * j, 16 * j + 16)), [P[3 * tip], P[3 * tip + 1], P[3 * tip + 2]]);
+    for (let a = 0; a < 3; a++) out[a] += w * moved[a];
+  }
+  const R = 4 / Math.PI;
+  assert.ok(Math.hypot(out[0] - R, out[1] + R, out[2]) < 1e-4, `the skinned tip: ${out}`);
+  const report = await require('gltf-validator').validateBytes(new Uint8Array(glb));
+  assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues.messages.slice(0, 5)));
+  // a scene without a bend joint: no skin, as before
+  assert.equal(parseGLB(sceneToGLB({ parts: scene.parts })).json.skins, undefined);
+});

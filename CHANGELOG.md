@@ -19,7 +19,9 @@ format or the API, and says how to move.
   at most 75.1 KB, each step to the code's measured need: 74.6 for the joints' solver carrying bend joints (76,313
   bytes), then 74.7 for the figure's bend hook (76,436 bytes: a bending part's geometry its own, the pose calling the
   bend add-on, a scene with a bend joint refused without it).
-- **The bend add-on's budget: 1.7 KB** (`BEND_BUDGET_KB`, `dist/lk3d-bend.min.js`, 1,697 bytes), its measured need,
+- **The export add-on's budget: 3.4 KB** (`EXPORT_BUDGET_KB`, 3,381 bytes), from 3.1, its measured need for skinned
+  bending parts, under the 3.8 KB the user decided on 10 December 2026.
+- **The bend add-on's budget: 1.7 KB** (`BEND_BUDGET_KB`, `dist/lk3d-bend.min.js`, 1,706 bytes), its measured need,
   the user's decision of 10 December 2026 over the 1.5 KB first set.
 
 ## 0.9.0 (28 November 2026)

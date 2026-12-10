@@ -43,7 +43,9 @@ const EXPORTER = path.join(HERE, 'src/export-script.js'),
 // written decision. The add-ons have budgets of their own.
 export const BUDGET_KB = 74.7;
 export const MODELS_BUDGET_KB = 5,
-  EXPORT_BUDGET_KB = 3.1,
+  // (the exporter: 3.4 KB for bending parts' skins, its measured need under the 3.8 the user decided on 2026-12-10:
+  // lk3d-bend.md §6.3)
+  EXPORT_BUDGET_KB = 3.4,
   LIVE_BUDGET_KB = 4,
   STORY_BUDGET_KB = 5,
   // (realism's add-ons, each raised to its measured need as its code comes, to at most 9 and 6 KB: lk3d-realism.md R8)

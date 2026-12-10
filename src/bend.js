@@ -134,12 +134,19 @@ function within(spine, k, f) {
   };
 }
 
+// the spine's point (relative to its root) and frame a distance s along it (0 to its length)
+/** @param {any} spine @param {number} s */
+export function frameAt(spine, s) {
+  const k = Math.min(spine.steps - 1, Math.floor(s / spine.step));
+  return within(spine, k, s / spine.step - k);
+}
+
 // a part's rest positions (and normals) carried onto the spine, into out (and outNormals): flat arrays of x, y, z
 // (turns: pairs [from, into] of flat arrays of directions turned with the points, normals and outline normals). A
 // ring of points round the spine shares one place along it: its point and frame are worked out once
 /** @param {any} spine @param {ArrayLike<number>} positions @param {number[]} out @param {any[][]} [turns] */
 export function bendPoints(spine, positions, out, turns = []) {
-  const { root, along, length, steps, step } = spine;
+  const { root, along, length } = spine;
   let last = -1,
     at = [0, 0, 0],
     frame = IDENTITY;
@@ -147,8 +154,7 @@ export function bendPoints(spine, positions, out, turns = []) {
     const relative = [positions[i] - root[0], positions[i + 1] - root[1], positions[i + 2] - root[2]],
       s = Math.max(0, Math.min(length, dot(relative, along)));
     if (s !== last) {
-      const k = Math.min(steps - 1, Math.floor(s / step));
-      ({ at, frame } = within(spine, k, s / step - k));
+      ({ at, frame } = frameAt(spine, s));
       last = s;
     }
     const moved = apply(frame, [relative[0] - s * along[0], relative[1] - s * along[1], relative[2] - s * along[2]]);

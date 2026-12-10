@@ -116,6 +116,14 @@ ${table(d.joint, d.joint.required)}
 
 ${table(d.joint.properties.follow, d.joint.properties.follow.required)}
 
+\`bend\`: ${low(d.joint.properties.bend.description)}
+
+${table(d.joint.properties.bend, d.joint.properties.bend.required)}
+
+\`wave\`: ${low(d.joint.properties.wave.description)}
+
+${table(d.joint.properties.wave, d.joint.properties.wave.required)}
+
 ## Vessel
 
 ${schema.properties.vessels.description} See [liquids and gases](fluids.md).

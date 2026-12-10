@@ -152,6 +152,37 @@ const bad1: Scene = { parts: [{ id: 'a', shapes: [{ sphere: 1 }], handle: { slid
 const bad2: Scene = { parts: [{ id: 'a', shapes: [{ sphere: 1 }], material: 'velvet' }] };
 // @ts-expect-error a box is three numbers
 const bad3: Scene = { parts: [{ id: 'a', shapes: [{ box: [1, 1] }] }] };
+// a bend joint (lk3d 0.10.0): a strand on a flap, its wave, and a second bend about another axis
+const bent: Scene = {
+  parts: [
+    { id: 'flap', shapes: [{ box: [1, 0.1, 1] }] },
+    { id: 'tua', shapes: [{ box: [0.1, 1, 0.1] }] },
+  ],
+  motions: [{ id: 'nhip', range: [0, 1] }],
+  joints: [
+    { id: 'flap', parts: ['flap'], turn: { axis: [1, 0, 0] }, drive: 'nhip' },
+    {
+      id: 'tua',
+      parent: 'flap',
+      parts: ['tua'],
+      bend: { root: [0, 0, 0], along: [0, -1, 0], axis: [1, 0, 0], length: 1 },
+      drive: {
+        motion: 'nhip',
+        keys: [
+          [0, 0],
+          [1, 30],
+        ],
+      },
+      wave: { lag: 0.33, grow: 0.25, per: 1 },
+    },
+    { id: 'xoay', also: 'tua', parts: ['tua'], bend: { axis: [0, 0, 1] }, drive: 'nhip' },
+  ],
+};
+validate(bent);
+const bend3d = LK3D.bend;
+if (bend3d) bend3d.pose({}, {});
+// @ts-expect-error a bend's length is a number
+const bad4: Scene = { parts: [], joints: [{ id: 'j', parts: [], bend: { axis: [1, 0, 0], length: '2' } }] };
 // @ts-expect-error looks are ink, studio or pen
 fig.set({ style: 'photo' });
 fig.flow({

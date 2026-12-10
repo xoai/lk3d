@@ -35,9 +35,11 @@ const EXPORTER = path.join(HERE, 'src/export-script.js'),
 // scene format: measured steps, each to the code's need, to at most 74.5 decided by the user on 2026-11-23), 72.9 after
 // the review of sequences, then 73.7 for 0.9.0 (the detail add-on's registry, emit, exposure, high contrast: the second
 // step, to its measured need), 74.3 (its shader slots, per-draw hooks, late add-on) and 74.5 (credits for textures
-// and atom blocks, bevel marks), the ceiling; it is frozen at 74.5: a raise needs a written decision in the CHANGELOG. The add-ons have
-// budgets of their own.
-export const BUDGET_KB = 74.5;
+// and atom blocks, bevel marks), the ceiling, frozen at 74.5: a raise needs a written decision in the CHANGELOG. Then
+// the user's decision of 2026-12-10 (bending parts, lk3d-bend): measured steps to at most 75.1, 74.6 the first (the
+// joints' solver carrying bend joints); frozen again at each step: a raise past 75.1 needs a new written decision. The
+// add-ons have budgets of their own.
+export const BUDGET_KB = 74.6;
 export const MODELS_BUDGET_KB = 5,
   EXPORT_BUDGET_KB = 3.1,
   LIVE_BUDGET_KB = 4,

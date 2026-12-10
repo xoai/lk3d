@@ -3,6 +3,22 @@
 lk3d follows [semantic versioning](https://semver.org): before 1.0, a minor version (0.x.0) may change the scene
 format or the API, and says how to move.
 
+## Unreleased
+
+**Bending parts** (in progress): a joint that bends its parts all along a spine (a tentacle, a cilium, a stem).
+
+- **The scene format names bend joints.** A joint's `bend` (`root`, `along`, `axis`, `length`; its value is the
+  spine's curvature in degrees over its length), its `wave` (`lag`, `grow`, `per`: the drive running down the spine,
+  later towards the tip) and `also` (a second bend of the same parts, about its own axis). The validator refuses an
+  axis within 10° of the spine, a spine without root, along and length, a joint hung on a bend, a rod or aim on a bend,
+  a wave without a motion's drive, more than two bends a part, and a model's part on a bend. The joints' solver
+  carries a bend joint whole with its parent. Drawing the bend comes later in this release (the bend add-on,
+  `dist/lk3d-bend.min.js`).
+- **The core's budget: 74.6 KB**, from 74.5, the ceiling of the user's decision of 23 November 2026 over 0.8.0 and
+  0.9.0, frozen since. A new written decision, the user's of 10 December 2026 for bending parts: the core may grow to
+  at most 75.1 KB, each step to the code's measured need; this first step is the joints' solver carrying bend joints
+  (76,313 bytes).
+
 ## 0.9.0 (28 November 2026)
 
 **Realism**: new materials, surface detail, a brighter studio and open-data models, in a

@@ -137,7 +137,7 @@ test('the validator: what joints name must exist, one place for a value, no loop
   );
   assert.ok(
     msgs([{ id: 'a', parts: [], slide: { axis: [0, 1, 0] }, turn: { axis: [1, 0, 0] } }]).some((m) =>
-      /turns its parts \(turn\) or slides/.test(m),
+      /turns its parts \(turn\), slides them \(slide\) or bends/.test(m),
     ),
   );
   assert.deepEqual(
@@ -147,6 +147,162 @@ test('the validator: what joints name must exist, one place for a value, no loop
     ]),
     ['joints[0]: "a" reads itself through other joints (a loop)'],
   );
+});
+
+test('the validator: a bend bends about an axis across its spine, carries nothing, and bends a part at most twice', () => {
+  const { validate } = require('../src/validate.js');
+  const part = (id, shapes = [{ box: [0.2, 2, 0.2] }]) => ({ id, shapes });
+  const base = {
+    parts: [part('flap'), part('tua'), part('tua-b'), part('tim', [{ model: 'heart' }])],
+    motions: [{ id: 'nhip', range: [0, 1] }],
+  };
+  const flap = { id: 'flap', parts: ['flap'], turn: { axis: [1, 0, 0] }, drive: 'nhip' };
+  const tua = {
+    id: 'tua',
+    parent: 'flap',
+    parts: ['tua'],
+    bend: { root: [0, 0, 0], along: [0, -1, 0], axis: [1, 0, 0], length: 2 },
+    drive: {
+      motion: 'nhip',
+      keys: [
+        [0, 0],
+        [0.25, -18],
+        [1, 0],
+      ],
+    },
+    wave: { lag: 0.33, grow: 0.25, per: 1 },
+  };
+  const swirl = { id: 'xoay', also: 'tua', parts: ['tua'], bend: { axis: [0, 0, 1] }, drive: 'nhip' };
+  // (the scene lists no models: what that says of the model part is not the bend's)
+  const msgs = (joints) =>
+    validate({ ...base, joints })
+      .map((e) => `${e.path}: ${e.message}`)
+      .filter((m) => !/model "heart"/.test(m));
+  // right: a bend on a turning flap, its wave, and a second bend of the same part about another axis (listed either way)
+  assert.deepEqual(msgs([flap, tua, swirl]), []);
+  assert.deepEqual(msgs([swirl, flap, tua]), []);
+  const with_ = (over) => ({ ...tua, ...over, bend: { ...tua.bend, ...over.bend } });
+  const cases = [
+    [
+      [flap, with_({ bend: { axis: [0, 1, 0.1] } })],
+      ["joints[1].bend.axis: the bend's axis lies along its spine: it cannot bend about it"],
+    ],
+    [
+      [flap, with_({ bend: { axis: [0, -1, 0] } })],
+      ["joints[1].bend.axis: the bend's axis lies along its spine: it cannot bend about it"],
+    ],
+    [[flap, with_({ bend: { axis: [0, 0, 0] } })], ['joints[1].bend.axis: has no direction: [0, 0, 0] points nowhere']],
+    [
+      [flap, with_({ bend: { along: [0, 0, 0] } })],
+      ['joints[1].bend.along: has no direction: [0, 0, 0] points nowhere'],
+    ],
+    [
+      [flap, { ...tua, bend: { axis: [1, 0, 0], length: 2 } }],
+      [
+        'joints[1].bend: a bend needs root, along and length: where its spine starts, which way it runs, how long it is',
+      ],
+    ],
+    [
+      [flap, { ...tua, drive: undefined, value: 20 }],
+      ['joints[1].wave: a wave runs a motion down the spine: give the joint a drive by a motion'],
+    ],
+    [[{ ...flap, wave: { lag: 0.2 } }, tua], ["joints[0].wave: a wave runs down a bend's spine: give the joint bend"]],
+    [
+      [flap, tua, { ...flap, id: 'giac', parent: 'tua', parts: ['tua-b'] }],
+      ['joints[2].parent: "tua" bends its parts: nothing hangs on a bend joint (it carries no point as it is)'],
+    ],
+    [
+      [flap, { ...tua, drive: undefined, wave: undefined, rod: { joint: 'flap', at: [0, 0, 0], pin: [0, 1, 0] } }],
+      ['joints[1].rod: a bend joint takes no rod or aim'],
+    ],
+    [
+      [flap, tua, { ...swirl, bend: { ...swirl.bend, length: 2 } }],
+      ["joints[2].bend: a second bend bends the first's spine: leave out root, along and length"],
+    ],
+    [
+      [flap, tua, { ...swirl, parent: 'flap' }],
+      ['joints[2].parent: a second bend rides on its first: leave out parent ("tua" has it)'],
+    ],
+    [
+      [flap, tua, { ...swirl, also: 'flap', parts: ['flap'] }],
+      ['joints[2].also: "flap" bends nothing: also names a bend joint'],
+    ],
+    [
+      [flap, tua, { ...swirl, parts: ['tua', 'tua-b'] }],
+      ['joints[2].parts: a second bend bends the same parts as "tua": list the same parts'],
+    ],
+    [
+      [flap, tua, { ...swirl, bend: { axis: [0, 1, 0] } }],
+      ["joints[2].bend.axis: the bend's axis lies along its spine: it cannot bend about it"],
+    ],
+    [
+      [flap, tua, swirl, { ...swirl, id: 'xoay-2', also: 'xoay' }],
+      ['joints[3].also: a part bends at most twice: name "tua", the first bend'],
+    ],
+    [
+      [flap, tua, swirl, { ...swirl, id: 'xoay-2' }],
+      [
+        'joints[2].also: a part bends at most twice: "tua" has two second bends',
+        'joints[3].parts: "tua" is on joint "xoay" already',
+        'joints[3].also: a part bends at most twice: "tua" has two second bends',
+      ],
+    ],
+    [
+      [flap, { ...flap, id: 'x', parts: ['tua'], also: 'flap' }],
+      ['joints[1].also: also names the first of two bends: give the joint bend'],
+    ],
+    [[flap, { ...tua, parts: ['tim'] }], ['joints[1].parts: "tim" is made of a model: a model\'s part cannot bend']],
+    // a part on a bend and on another joint that is not its second bend is on two joints, as before
+    [
+      [flap, tua, { ...flap, id: 'quay', parent: undefined, parts: ['tua'] }],
+      ['joints[2].parts: "tua" is on joint "tua" already'],
+    ],
+  ];
+  for (const [joints, expected] of cases) {
+    assert.deepEqual(msgs(joints), expected, JSON.stringify(joints));
+  }
+  // the schema: a joint is one of turn, slide, bend; a wave's numbers within their ranges
+  assert.ok(
+    msgs([{ ...tua, turn: { axis: [1, 0, 0] } }]).some((m) => /slides them \(slide\) or bends them \(bend\)/.test(m)),
+  );
+  assert.ok(msgs([flap, { ...tua, wave: { lag: 1.5 } }]).includes('joints[1].wave.lag: should be at most 1'));
+  assert.ok(msgs([flap, { ...tua, wave: { grow: -2 } }]).includes('joints[1].wave.grow: should be at least -1'));
+  assert.ok(msgs([flap, with_({ bend: { length: 0 } })]).includes('joints[1].bend.length: should be more than 0'));
+});
+
+test('a bend joint is carried whole by its parent (a second bend by its first): its value is the curvature', () => {
+  const J = jointsOf({
+    joints: [
+      { id: 'xoay', also: 'tua', parts: ['tua'], bend: { axis: [0, 0, 1] }, value: 30 },
+      { id: 'flap', parts: ['flap'], turn: { axis: [0, 0, 1], center: [0, 0, 0] }, drive: 'nhip' },
+      {
+        id: 'tua',
+        parent: 'flap',
+        parts: ['tua'],
+        bend: { root: [1, 0, 0], along: [0, -1, 0], axis: [1, 0, 0], length: 2 },
+        drive: {
+          motion: 'nhip',
+          keys: [
+            [0, 0],
+            [90, -40],
+          ],
+        },
+      },
+    ],
+  });
+  // each after what it reads: the second bend after its first, the first after its parent
+  assert.deepEqual(
+    J.order.map((j) => j.id),
+    ['flap', 'tua', 'xoay'],
+  );
+  const { value, matrix } = solve(J, [{ id: 'nhip', range: [0, 90] }], { nhip: 90 });
+  assert.equal(value.get('tua'), -40);
+  assert.equal(value.get('xoay'), 30);
+  // the flap turns 90° about z: the spine's root (1, 0, 0) is carried to (0, 1, 0), unbent by the matrix
+  assert.ok(nearV(pt(matrix.get('tua'), [1, 0, 0]), [0, 1, 0]));
+  assert.deepEqual(matrix.get('xoay'), matrix.get('tua'));
+  assert.equal(jointOf(J, { id: 'tua' }).bend != null, true);
+  assert.deepEqual([...motionsOf(J, J.byId.get('xoay'))], ['nhip']);
 });
 
 test('the geometry check runs a joint-driven motion through its range', () => {

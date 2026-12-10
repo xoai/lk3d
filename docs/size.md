@@ -1,7 +1,7 @@
 # Size
 
-What each source file adds to the global script, `dist/lk3d.min.js`: 190.7 KB minified and 74.5 KB
-gzipped, against a budget of 74.5 KB (frozen: see [performance](performance.md#size)). Made by
+What each source file adds to the global script, `dist/lk3d.min.js`: 190.8 KB minified and 74.5 KB
+gzipped, against a budget of 74.6 KB (frozen: see [performance](performance.md#size)). Made by
 `node build.mjs --size --table`. The minified bytes are exact; the gzipped share is an estimate (gzip compresses the
 whole script, not each file): the file's share of the minified bytes, of the gzipped total.
 
@@ -39,8 +39,8 @@ whole script, not each file): the file's share of the minified bytes, of the gzi
 | `src/handles.js` | 2.2 KB | 0.8 KB | 1.1 % |
 | `src/guard.js` | 2.1 KB | 0.8 KB | 1.1 % |
 | `src/figure/idle.js` | 1.9 KB | 0.7 KB | 1.0 % |
-| `src/figure/backend.js` | 1.7 KB | 0.7 KB | 0.9 % |
 | `src/joints.js` | 1.7 KB | 0.7 KB | 0.9 % |
+| `src/figure/backend.js` | 1.7 KB | 0.7 KB | 0.9 % |
 | `src/locales/en.js` | 1.6 KB | 0.6 KB | 0.8 % |
 | `src/figure/describe.js` | 1.2 KB | 0.5 KB | 0.6 % |
 | `src/namespace.js` | 0.9 KB | 0.3 KB | 0.5 % |

@@ -314,11 +314,21 @@ function links(scene, out) {
       )
         bad('inside', 'heights go up from the bottom to the brim');
     });
-  // joints: one id each, moving parts that exist (a part on one joint only), reading joints and motions that exist,
-  // without a loop; a rod holds a slide, an aim turns
+  // joints: one id each, moving parts that exist (a part on one joint only, or on a bend and its second bend), reading
+  // joints and motions that exist, without a loop; a rod holds a slide, an aim turns; a bend bends about an axis across
+  // its spine, carries nothing hung on it, and takes at most one second bend (also), which shares its spine and parts
   const joints = Array.isArray(scene.joints) ? scene.joints : [],
     jointsById = new Map(),
-    jointOfPart = new Map();
+    jointOfPart = new Map(),
+    vec3 = (vector) => Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite),
+    bends = (id) => !!(jointsById.get(id) && jointsById.get(id).bend),
+    // (a bend and its second bend may share their parts, whichever comes first in the list)
+    paired = (joint, otherId) => joint.also === otherId || (jointsById.get(otherId) || {}).also === joint.id,
+    secondBends = new Map(); // (each first bend: how many name it in also)
+  joints.forEach((joint) => {
+    if (joint && typeof joint === 'object' && joint.also != null)
+      secondBends.set(joint.also, (secondBends.get(joint.also) || 0) + 1);
+  });
   joints.forEach((joint, i) => {
     if (!joint || typeof joint !== 'object') return;
     if (jointsById.has(joint.id))
@@ -329,11 +339,22 @@ function links(scene, out) {
     if (!joint || typeof joint !== 'object') return;
     const place = `joints[${i}]`,
       bad = (field, message) => out.push({ path: `${place}.${field}`, message });
-    for (const kind of ['turn', 'slide']) if (joint[kind] && zero(joint[kind].axis)) bad(`${kind}.axis`, NO_WAY);
+    for (const kind of ['turn', 'slide', 'bend'])
+      if (joint[kind] && zero(joint[kind].axis)) bad(`${kind}.axis`, NO_WAY);
     for (const name of Array.isArray(joint.parts) ? joint.parts : []) {
       if (!names.has(name)) bad('parts', `moves ${say(name)}, which is no part or group`);
-      else if (jointOfPart.has(name) && jointOfPart.get(name) !== joint.id)
+      else if (jointOfPart.has(name) && jointOfPart.get(name) !== joint.id && !paired(joint, jointOfPart.get(name)))
         bad('parts', `${say(name)} is on joint ${say(jointOfPart.get(name))} already`);
+      else if (
+        joint.bend &&
+        parts.some(
+          (part) =>
+            (part.id === name || part.group === name) &&
+            Array.isArray(part.shapes) &&
+            part.shapes.some((shape) => shape && shape.model != null),
+        )
+      )
+        bad('parts', `${say(name)} is made of a model: a model's part cannot bend`);
       jointOfPart.set(name, joint.id);
     }
     for (const [field, id] of [
@@ -341,13 +362,49 @@ function links(scene, out) {
       ['follow.joint', joint.follow && joint.follow.joint],
       ['rod.joint', joint.rod && joint.rod.joint],
       ['aim.joint', joint.aim && joint.aim.joint],
+      ['also', joint.also],
     ])
       if (id != null && !jointsById.has(id)) bad(field, `${say(id)} is no joint`);
       else if (id === joint.id) bad(field, 'a joint reads another joint, not itself');
+      else if (field !== 'follow.joint' && field !== 'also' && bends(id))
+        bad(field, `${say(id)} bends its parts: nothing hangs on a bend joint (it carries no point as it is)`);
     const drive = joint.drive && (typeof joint.drive === 'string' ? joint.drive : joint.drive.motion);
     if (drive != null && !motionIds.has(drive)) bad('drive', `${say(drive)} is no motion`);
-    if (joint.rod && !joint.slide) bad('rod', 'a rod holds a slide (a piston): give the joint slide, not turn');
-    if (joint.aim && !joint.turn) bad('aim', 'an aim turns its parts: give the joint turn, not slide');
+    if (joint.bend && (joint.rod || joint.aim)) bad(joint.rod ? 'rod' : 'aim', 'a bend joint takes no rod or aim');
+    else if (joint.rod && !joint.slide) bad('rod', 'a rod holds a slide (a piston): give the joint slide, not turn');
+    else if (joint.aim && !joint.turn) bad('aim', 'an aim turns its parts: give the joint turn, not slide');
+    if (joint.wave && !joint.bend) bad('wave', "a wave runs down a bend's spine: give the joint bend");
+    else if (joint.wave && drive == null)
+      bad('wave', 'a wave runs a motion down the spine: give the joint a drive by a motion');
+    if (joint.also != null && !joint.bend) bad('also', 'also names the first of two bends: give the joint bend');
+    if (joint.bend && typeof joint.bend === 'object') {
+      const first = joint.also != null ? jointsById.get(joint.also) : null,
+        spine = ['root', 'along', 'length'].filter((field) => joint.bend[field] != null);
+      if (joint.also == null && spine.length < 3)
+        bad('bend', 'a bend needs root, along and length: where its spine starts, which way it runs, how long it is');
+      if (joint.also != null && spine.length)
+        bad('bend', "a second bend bends the first's spine: leave out root, along and length");
+      if (joint.also != null && joint.parent != null)
+        bad('parent', `a second bend rides on its first: leave out parent (${say(joint.also)} has it)`);
+      if (joint.also == null && zero(joint.bend.along)) bad('bend.along', NO_WAY);
+      if (first && first.id !== joint.id) {
+        if (!first.bend) bad('also', `${say(joint.also)} bends nothing: also names a bend joint`);
+        else if (first.also != null) bad('also', `a part bends at most twice: name ${say(first.also)}, the first bend`);
+        else if (secondBends.get(joint.also) > 1)
+          bad('also', `a part bends at most twice: ${say(joint.also)} has two second bends`);
+        else if (JSON.stringify([...(first.parts || [])].sort()) !== JSON.stringify([...(joint.parts || [])].sort()))
+          bad('parts', `a second bend bends the same parts as ${say(joint.also)}: list the same parts`);
+      }
+      // (the axis must lie across the spine: within 10° of it, a bend about it barely bends, or not at all)
+      const along = first && first.bend ? first.bend.along : joint.bend.along,
+        axis = joint.bend.axis;
+      if (vec3(along) && vec3(axis) && !zero(along) && !zero(axis)) {
+        const dotted = Math.abs(along[0] * axis[0] + along[1] * axis[1] + along[2] * axis[2]),
+          length = Math.hypot(...along) * Math.hypot(...axis);
+        if (dotted > length * Math.cos((10 * Math.PI) / 180))
+          bad('bend.axis', "the bend's axis lies along its spine: it cannot bend about it");
+      }
+    }
     const given = ['drive', 'follow', 'rod', 'aim'].filter((source) => joint[source] != null);
     if (given.length > 1) bad(given[1], `its value comes from one place: ${given.join(' or ')}`);
   });
@@ -359,6 +416,7 @@ function links(scene, out) {
         joint.follow && joint.follow.joint,
         joint.rod && joint.rod.joint,
         joint.aim && joint.aim.joint,
+        joint.also,
       ].filter((id) => jointsById.has(id));
   const loop = (joint) => {
     if (visit.get(joint.id) === 2) return false;

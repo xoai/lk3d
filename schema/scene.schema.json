@@ -2547,6 +2547,59 @@
               "$ref": "#/$defs/vec3"
             }
           }
+        },
+        "bend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["axis"],
+          "description": "It bends its parts all along a spine (a tentacle, a cilium, a stem), drawn by the bend add-on (dist/lk3d-bend.min.js): its value is the curvature in degrees over the spine's whole length (0 straight, 90 a quarter turn), about axis. A second bend (also) gives only axis. Needs lk3d 0.10.0 or later.",
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/vec3",
+              "description": "Where the spine starts, at rest."
+            },
+            "along": {
+              "$ref": "#/$defs/vec3",
+              "description": "Which way the spine runs at rest; a point of the parts goes with the spine by its distance along it."
+            },
+            "axis": {
+              "$ref": "#/$defs/vec3",
+              "description": "What it bends about: across the spine, never along it."
+            },
+            "length": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How long the spine is; beyond it a point is carried by the tip."
+            }
+          }
+        },
+        "wave": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A bend's drive running down its spine, later towards the tip: at a share u of the spine, the curvature the drive gives at the motion's value less lag · u · per, times 1 + grow · u.",
+          "properties": {
+            "lag": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much later the tip follows the root, as a share of per (0)."
+            },
+            "grow": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 2,
+              "description": "How much more (or, below 0, less) it bends at the tip than at the root (0)."
+            },
+            "per": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The motion's units a whole wave takes (1)."
+            }
+          }
+        },
+        "also": {
+          "type": "string",
+          "description": "A second bend of the same parts: the bend joint whose spine it bends too, about its own axis, after it."
         }
       },
       "oneOf": [
@@ -2555,9 +2608,12 @@
         },
         {
           "required": ["slide"]
+        },
+        {
+          "required": ["bend"]
         }
       ],
-      "x-message": "a joint turns its parts (turn) or slides them (slide)"
+      "x-message": "a joint turns its parts (turn), slides them (slide) or bends them (bend)"
     },
     "step": {
       "type": "object",

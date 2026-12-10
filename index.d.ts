@@ -725,6 +725,11 @@ declare const LK3D: {
     surface: (host: unknown, o: SurfaceOptions) => Surface;
     arrows: (host: unknown, o?: ArrowsOptions) => Arrows;
   };
+  /** bending parts (a scene's bend joints), set by the bend add-on (dist/lk3d-bend.min.js) or the ES module
+   * (internal); a scene with a bend joint is refused until it has been */
+  bend?: {
+    pose: (part: unknown, host: unknown) => void;
+  };
 };
 /** the glTF reader the models add-on brings (the reader's own types are internal) */
 export interface ModelReader {

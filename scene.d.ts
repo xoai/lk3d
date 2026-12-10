@@ -315,12 +315,14 @@ export interface Sequence {
   camera?: 'follow' | 'none';
 }
 
-/** a joint turns its parts (turn) or slides them (slide) */
+/** a joint turns its parts (turn), slides them (slide) or bends them (bend) */
 export type Joint =
-  Form<JointFields, 'turn', Exclude<JointKind, 'turn'>> | Form<JointFields, 'slide', Exclude<JointKind, 'slide'>>;
+  | Form<JointFields, 'turn', Exclude<JointKind, 'turn'>>
+  | Form<JointFields, 'slide', Exclude<JointKind, 'slide'>>
+  | Form<JointFields, 'bend', Exclude<JointKind, 'bend'>>;
 
 /** the kinds of Joint: exactly one of these keys picks its form */
-export type JointKind = 'turn' | 'slide';
+export type JointKind = 'turn' | 'slide' | 'bend';
 
 /** the fields of Joint, each optional (Joint says which are required, together) */
 export interface JointFields {
@@ -386,6 +388,53 @@ export interface JointFields {
     joint: string;
     at: Vec3;
   };
+  /**
+   * It bends its parts all along a spine (a tentacle, a cilium, a stem), drawn by the bend add-on
+   * (dist/lk3d-bend.min.js): its value is the curvature in degrees over the spine's whole length (0 straight, 90
+   * a quarter turn), about axis. A second bend (also) gives only axis. Needs lk3d 0.10.0 or later.
+   */
+  bend?: {
+    /** Where the spine starts, at rest. */
+    root?: Vec3;
+    /**
+     * Which way the spine runs at rest; a point of the parts goes with the spine by its distance along it.
+     */
+    along?: Vec3;
+    /** What it bends about: across the spine, never along it. */
+    axis: Vec3;
+    /**
+     * How long the spine is; beyond it a point is carried by the tip.
+     * @exclusiveMinimum 0
+     */
+    length?: number;
+  };
+  /**
+   * A bend's drive running down its spine, later towards the tip: at a share u of the spine, the curvature the
+   * drive gives at the motion's value less lag · u · per, times 1 + grow · u.
+   */
+  wave?: {
+    /**
+     * How much later the tip follows the root, as a share of per (0).
+     * @minimum 0
+     * @maximum 1
+     */
+    lag?: number;
+    /**
+     * How much more (or, below 0, less) it bends at the tip than at the root (0).
+     * @minimum -1
+     * @maximum 2
+     */
+    grow?: number;
+    /**
+     * The motion's units a whole wave takes (1).
+     * @exclusiveMinimum 0
+     */
+    per?: number;
+  };
+  /**
+   * A second bend of the same parts: the bend joint whose spine it bends too, about its own axis, after it.
+   */
+  also?: string;
 }
 
 /**

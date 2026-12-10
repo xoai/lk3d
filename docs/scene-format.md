@@ -218,21 +218,24 @@ Each of `tracks`: parts that move one way: moved, turned, or both (moved, then t
 
 ## Joint
 
-Parts posed by how they are joined, not by keys for each: a crank driven by a motion, a piston held by its rod, a rod aimed at the crank pin, a cam that follows at half speed. A joint's value comes from a motion, another joint, a rod, an aim, or the page (set({ joints })). A joint turns its parts (turn) or slides them (slide). See
+Parts posed by how they are joined, not by keys for each: a crank driven by a motion, a piston held by its rod, a rod aimed at the crank pin, a cam that follows at half speed. A joint's value comes from a motion, another joint, a rod, an aim, or the page (set({ joints })). A joint turns its parts (turn), slides them (slide) or bends them (bend). See
 [joints](handles-and-lines.md#joints-parts-posed-by-how-they-are-joined).
 
-| Field              | Type             | Meaning                                                                                                                                                              |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id` (required)    | string           | Unique among the scene's joints: what the page and other joints name it by.                                                                                          |
-| `parts` (required) | list of string   | Part ids or groups it moves (a part on one joint only).                                                                                                              |
-| `parent`           | string           | A joint whose movement its parts share first (a rod rides on its piston).                                                                                            |
-| `turn`             | object           | It turns its parts: degrees about axis through center.                                                                                                               |
-| `slide`            | object           | It slides its parts: scene units along axis.                                                                                                                         |
-| `value`            | number           | Its value when nothing drives it (0: as the parts are drawn).                                                                                                        |
-| `drive`            | string or object | Its value from a motion: the motion's own value (its id), or scaled or read off keys.                                                                                |
-| `follow`           | object           | Its value from another joint's: a gear (ratio), a cam's follower (keys).                                                                                             |
-| `rod`              | object           | A slide held by a rod of fixed length (a piston): from at, a point carried by joint, to pin, a point of its own parts; the rod is as long as they are apart at rest. |
-| `aim`              | object           | A turn that keeps its parts pointing at at, a point carried by joint (a connecting rod, on its piston, aimed at the crank pin).                                      |
+| Field              | Type             | Meaning                                                                                                                                                                                                                                                                                                   |
+| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id` (required)    | string           | Unique among the scene's joints: what the page and other joints name it by.                                                                                                                                                                                                                               |
+| `parts` (required) | list of string   | Part ids or groups it moves (a part on one joint only).                                                                                                                                                                                                                                                   |
+| `parent`           | string           | A joint whose movement its parts share first (a rod rides on its piston).                                                                                                                                                                                                                                 |
+| `turn`             | object           | It turns its parts: degrees about axis through center.                                                                                                                                                                                                                                                    |
+| `slide`            | object           | It slides its parts: scene units along axis.                                                                                                                                                                                                                                                              |
+| `value`            | number           | Its value when nothing drives it (0: as the parts are drawn).                                                                                                                                                                                                                                             |
+| `drive`            | string or object | Its value from a motion: the motion's own value (its id), or scaled or read off keys.                                                                                                                                                                                                                     |
+| `follow`           | object           | Its value from another joint's: a gear (ratio), a cam's follower (keys).                                                                                                                                                                                                                                  |
+| `rod`              | object           | A slide held by a rod of fixed length (a piston): from at, a point carried by joint, to pin, a point of its own parts; the rod is as long as they are apart at rest.                                                                                                                                      |
+| `aim`              | object           | A turn that keeps its parts pointing at at, a point carried by joint (a connecting rod, on its piston, aimed at the crank pin).                                                                                                                                                                           |
+| `bend`             | object           | It bends its parts all along a spine (a tentacle, a cilium, a stem), drawn by the bend add-on (dist/lk3d-bend.min.js): its value is the curvature in degrees over the spine's whole length (0 straight, 90 a quarter turn), about axis. A second bend (also) gives only axis. Needs lk3d 0.10.0 or later. |
+| `wave`             | object           | A bend's drive running down its spine, later towards the tip: at a share u of the spine, the curvature the drive gives at the motion's value less lag · u · per, times 1 + grow · u.                                                                                                                      |
+| `also`             | string           | A second bend of the same parts: the bend joint whose spine it bends too, about its own axis, after it.                                                                                                                                                                                                   |
 
 `follow` (and `drive` as an object, with `motion` in place of `joint`):
 
@@ -242,6 +245,23 @@ Parts posed by how they are joined, not by keys for each: a crank driven by a mo
 | `offset`           | number                   | Added to the scaled value (0).                                                                         |
 | `keys`             | list of [number, number] | Keys [the other's value, this joint's value], in order: a cam's lift, a gear train that isn't a ratio. |
 | `joint` (required) | string                   | The joint it follows.                                                                                  |
+
+`bend`: it bends its parts all along a spine (a tentacle, a cilium, a stem), drawn by the bend add-on (dist/lk3d-bend.min.js): its value is the curvature in degrees over the spine's whole length (0 straight, 90 a quarter turn), about axis. A second bend (also) gives only axis. Needs lk3d 0.10.0 or later.
+
+| Field             | Type       | Meaning                                                                                              |
+| ----------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `root`            | [x, y, z]  | Where the spine starts, at rest.                                                                     |
+| `along`           | [x, y, z]  | Which way the spine runs at rest; a point of the parts goes with the spine by its distance along it. |
+| `axis` (required) | [x, y, z]  | What it bends about: across the spine, never along it.                                               |
+| `length`          | number > 0 | How long the spine is; beyond it a point is carried by the tip.                                      |
+
+`wave`: a bend's drive running down its spine, later towards the tip: at a share u of the spine, the curvature the drive gives at the motion's value less lag · u · per, times 1 + grow · u.
+
+| Field  | Type            | Meaning                                                                     |
+| ------ | --------------- | --------------------------------------------------------------------------- |
+| `lag`  | number ≥ 0 ≤ 1  | How much later the tip follows the root, as a share of per (0).             |
+| `grow` | number ≥ -1 ≤ 2 | How much more (or, below 0, less) it bends at the tip than at the root (0). |
+| `per`  | number > 0      | The motion's units a whole wave takes (1).                                  |
 
 ## Vessel
 

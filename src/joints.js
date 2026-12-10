@@ -2,7 +2,10 @@
 // turns; the piston slides as far as its rod lets it; the rod swings to stay on the crank pin; a cam turns at half
 // speed; a rocker follows the cam's lobe. Written in the scene as data:
 //   joints: [{ id, parts: [ids or groups], parent: joint id,
-//              turn: { axis, center } | slide: { axis },             what the joint lets its parts do
+//              turn: { axis, center } | slide: { axis }               what the joint lets its parts do
+//              | bend: { root, along, axis, length },                 (a bend: its parts bent along a spine, bend.js)
+//              wave: { lag, grow, per }, also: joint id,              a bend's drive running down its spine; a second
+//                                                                     bend of the same parts, about its own axis
 //              value,                                                 its value at first (degrees or scene units; 0)
 //              drive: motion id | { motion, ratio, offset, keys },    its value from a motion's (as it is, or scaled,
 //                                                                     or read off keys [[motion value, value], …])
@@ -21,11 +24,15 @@ import { rotAxis } from './handles.js';
 import { between } from './motion.js';
 
 const { pt: transformPoint, dir: transformDirection } = M;
-// the joints a joint reads: its parent and the one its value comes from
+// the joints a joint reads: its parent, the one its value comes from, and the first bend a second bend bends too
 const reads = (joint) =>
-  [joint.parent, joint.follow && joint.follow.joint, joint.rod && joint.rod.joint, joint.aim && joint.aim.joint].filter(
-    (id) => id != null,
-  );
+  [
+    joint.parent,
+    joint.follow && joint.follow.joint,
+    joint.rod && joint.rod.joint,
+    joint.aim && joint.aim.joint,
+    joint.also,
+  ].filter((id) => id != null);
 
 // the scene's joints in an order where each comes after those it reads; null when there are none. Throws on a joint
 // that reads itself through others (a loop) or one that isn't there (the validator says it first)
@@ -69,11 +76,13 @@ export function motionsOf(sceneJoints, joint, seen = new Set()) {
   return motionIds;
 }
 
-const scaled = (rule, value) =>
+export const scaled = (rule, value) =>
   rule.keys ? between(rule.keys, value) : value * (rule.ratio ?? 1) + (rule.offset ?? 0);
 
 // each joint's value and matrix (scene coordinates at rest → where its parts are now) for the motions' values
-// ({motion id: value}, missing ones at their start) and the page's values for joints ({joint id: value})
+// ({motion id: value}, missing ones at their start) and the page's values for joints ({joint id: value}). A bend
+// joint's matrix is what carries its spine whole (its parent's; a second bend's, its first's): the bend itself, by its
+// value, is bend.js's
 export function solve(sceneJoints, motions, values = {}, joints = {}) {
   const jointValues = new Map(),
     jointMatrices = new Map();
@@ -84,7 +93,7 @@ export function solve(sceneJoints, motions, values = {}, joints = {}) {
   for (const joint of sceneJoints.order) {
     const parentMatrix = joint.parent != null ? jointMatrices.get(joint.parent) : M.id(),
       center = (joint.turn && joint.turn.center) || [0, 0, 0],
-      axis = norm((joint.turn || joint.slide).axis);
+      axis = norm((joint.turn || joint.slide || joint.bend).axis);
     let value = joint.value ?? 0;
     if (joint.drive != null)
       value =
@@ -116,10 +125,14 @@ export function solve(sceneJoints, motions, values = {}, joints = {}) {
       value = (Math.atan2(dot(axis, cross(atRest, now)), dot(atRest, now)) * 180) / Math.PI;
     }
     if (joints[joint.id] != null && !joint.rod && !joint.aim) value = joints[joint.id];
+    jointValues.set(joint.id, value);
+    if (joint.bend) {
+      jointMatrices.set(joint.id, joint.also != null ? jointMatrices.get(joint.also) : parentMatrix);
+      continue;
+    }
     const local = joint.turn
       ? M.mul(M.trans(center), M.mul(rotAxis(axis, (value * Math.PI) / 180), M.trans(mulv(center, -1))))
       : M.trans(mulv(axis, value));
-    jointValues.set(joint.id, value);
     jointMatrices.set(joint.id, M.mul(parentMatrix, local));
   }
   return { value: jointValues, matrix: jointMatrices };

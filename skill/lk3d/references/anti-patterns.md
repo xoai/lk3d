@@ -15,6 +15,10 @@ Each of these is a mistake made while building real lk3d figures, and how it is 
   read its name.
 - **One big plain body.** A casing drawn as a single smooth shell with nothing on it. Break large surfaces with
   structure: flanges, seams, bolt circles, ribs, access panels, a label plate.
+- **A soft thing as a chain of stiff pieces.** sua-robot's tentacles were six jointed segments a bundle: however many
+  joints, they read as sticks that kink at each one; drawn by the page instead (`fig.lines`), they bent but stopped
+  being parts (no picking, no labels, no check, no export). A tentacle, a cilium, a stem is one part on a `bend` joint,
+  drawn as a `tube` of many points.
 - **A casing that leaves through what is inside it.** The jet engine's casings lifted straight up when taken apart,
   sweeping through the rotors and shafts on the way. `lk3d check` now reports it ("run into each other when taken
   apart"): send a casing out along the axis, or split it in two halves that move apart sideways.

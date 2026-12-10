@@ -10,7 +10,7 @@ The scene is plain data (JSON), so it can be written, reviewed and checked like 
 
 ```html
 <div id="fig"></div>
-<script src="https://unpkg.com/lk3d@0.9.0/dist/lk3d.min.js"></script>
+<script src="https://unpkg.com/lk3d@0.10.0/dist/lk3d.min.js"></script>
 <script>
   LK3D.mount(document.getElementById('fig'), {
     title: 'A bolt and a nut',
@@ -118,7 +118,7 @@ link, or take it away as a .json or .glb file. From a checkout: `npm run playgro
 ## Use it
 
 A page loads one script, the global `LK3D`, as above: from a CDN with its version pinned
-(`https://unpkg.com/lk3d@0.9.0/dist/lk3d.min.js`, or `https://cdn.jsdelivr.net/npm/lk3d@0.9.0/dist/lk3d.min.js`), or a
+(`https://unpkg.com/lk3d@0.10.0/dist/lk3d.min.js`, or `https://cdn.jsdelivr.net/npm/lk3d@0.10.0/dist/lk3d.min.js`), or a
 copy of `dist/lk3d.min.js` next to the page. A page that shows a glTF model also loads the models add-on after it,
 `dist/lk3d-models.min.js` (a scene with a model is refused without it, and says so), and a page that draws surfaces or
 arrows (`fig.surface`, `fig.arrows`), or a card over the stage (`card: true`), loads the live add-on after it,
@@ -126,7 +126,9 @@ arrows (`fig.surface`, `fig.arrows`), or a card over the stage (`card: true`), l
 steps by themselves (`fig.tour`), loads the story add-on after it, `dist/lk3d-story.min.js`. A page that wants realism's materials (`brushed-metal`,
 `polished`, `coated`, `gel`, `clear`), its shapes and surface detail (`hull`, `bevel`, `seams`, `shade`, `texture`) or
 the brighter studio loads the detail add-on after it, `dist/lk3d-detail.min.js`: without it each material draws its
-fallback, a shape its plain form, and a `hull` is refused, naming it. A project with a bundler installs it and imports it (the module has the reader, surfaces and arrows):
+fallback, a shape its plain form, and a `hull` is refused, naming it. A page whose scene has a `bend` joint (parts that
+bend all along a spine: tentacles, cilia, stems) loads the bend add-on after it, `dist/lk3d-bend.min.js` (without it
+the scene is refused, naming it). A project with a bundler installs it and imports it (the module has the reader, surfaces and arrows):
 
 ```sh
 npm install lk3d
@@ -144,7 +146,7 @@ same script defines: the scene from `src`, or from a JSON script inside it, and 
 moves come as events ([the element](docs/api.md#the-element-lk3d-figure)).
 
 ```html
-<script src="https://unpkg.com/lk3d@0.9.0/dist/lk3d.min.js"></script>
+<script src="https://unpkg.com/lk3d@0.10.0/dist/lk3d.min.js"></script>
 <lk3d-figure src="generator.json" look="pen" locale="vi"></lk3d-figure>
 ```
 

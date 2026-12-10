@@ -22,6 +22,7 @@ const EXAMPLES = {
   pendulum: 'Two pendulums (steps, a dimension)',
   'ripple-tank': 'A ripple tank (steps)',
   teardown: 'A desk fan taken apart (a sequence, a tour)',
+  anemone: 'A sea anemone in a current (bend joints)',
 };
 const BOLT = {
   title: 'A bolt and a nut',
@@ -184,6 +185,8 @@ async function draw(scene) {
   if (scene.models && Object.keys(scene.models).length) await addOn('lk3d-models.min.js');
   // a scene with sequences needs the story add-on (dist/lk3d-story.min.js), which the page loads only then
   if (scene.sequences && scene.sequences.length) await addOn('lk3d-story.min.js');
+  // a scene with a bend joint needs the bend add-on (dist/lk3d-bend.min.js), which the page loads only then
+  if ((scene.joints || []).some((joint) => joint && joint.bend)) await addOn('lk3d-bend.min.js');
   // a scene that uses what the detail add-on draws (a new material, a hull, seams, a bevel, a shade, a texture, env:
   // 'bright', subsurface) needs it (dist/lk3d-detail.min.js): without it a hull is refused and the rest falls back
   const detailed =

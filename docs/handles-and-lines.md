@@ -120,6 +120,42 @@ A motion that only drives joints needs no `tracks`. The validator checks that wh
 is on one joint, that a rod holds a slide and an aim a turn, and that no joint reads itself through others; `lk3d
 check` runs the motions through their range with the joints posed, as it does for keys.
 
+### Bending parts: tentacles, cilia, stems
+
+A soft part made of jointed pieces kinks at every joint, however many there are. A `bend` joint bends its parts all
+along a spine instead (lk3d 0.10.0, drawn by the bend add-on, `dist/lk3d-bend.min.js`, which a page with a bend joint
+loads after the engine: without it the scene is refused, naming it). The spine starts at `root`, runs along `along`
+for `length` (written at rest, carried by `parent` as any joint's parts are), and bends about `axis`, across it. The
+joint's value is the spine's curvature in degrees over its whole length: 0 straight, 90 a quarter turn spread along
+it, turning by the right-hand rule about the axis, as a turn joint turns. A `wave` runs the drive down the spine, later
+towards the tip: a share u of the way along, the curvature is the drive's at the motion's value less `lag · u · per`,
+times `1 + grow · u`. A second bend joint of the same parts (`also`: the first's id, only its own `axis`) bends the
+same spine about another axis, so a strand swirls instead of swinging in one plane.
+
+```json
+"motions": [{ "id": "pulse", "name": "Pulse", "range": [0, 1], "loop": true, "speed": 0.5 }],
+"joints": [
+  { "id": "flap", "parts": ["flap"], "turn": { "axis": [1, 0, 0], "center": [0, 0, 0] },
+    "drive": { "motion": "pulse", "keys": [[0, 0], [0.25, -18], [1, 0]] } },
+  { "id": "tentacle", "parent": "flap", "parts": ["tentacle"],
+    "bend": { "root": [0, -0.1, 0], "along": [0, -1, 0], "axis": [1, 0, 0], "length": 3 },
+    "drive": { "motion": "pulse", "keys": [[0, 0], [0.25, -40], [1, 0]] }, "wave": { "lag": 0.33 } },
+  { "id": "swirl", "also": "tentacle", "parts": ["tentacle"], "bend": { "axis": [0, 0, 1] },
+    "drive": { "motion": "pulse", "keys": [[0, 0], [0.5, 25], [1, 0]] }, "wave": { "lag": 0.5 } }
+]
+```
+
+The part bends where it has vertices along its spine: a `tube` along a path of many points, a `lathe`, a `capsule`;
+a plain `box` has vertices only at its ends and stays straight between them. A bending part is still a part: picked
+where it is now, labelled (its label on the middle of its spine, or the point the scene gives, bent with it), named
+by steps, hidden, cut, faded, taken apart whole, coloured, see-through; its edges are not drawn (it is soft). The page
+bends it again only when the pose changes. `lk3d check` checks it bent at each value of the motions that move it (a
+strand that bends into another part is caught), refuses a bend past 360° along its spine (it would pass through
+itself), and counts bending parts in its size line; `measure` and `lk3d render` see it bent; `lk3d export` writes it
+as a skinned mesh, eight bones along its spine, posed and animated (a page's own `exportGLB()` writes it as bent now).
+
+![Strands that bend, each a tube on a bend joint: about z, a wave that grows towards the tip, about x](bend.png)
+
 ## Exporting: glTF
 
 `fig.exportGLB({ animate })` gives the figure as glTF 2.0 binary (a `Uint8Array`), posed as it is now: each part a

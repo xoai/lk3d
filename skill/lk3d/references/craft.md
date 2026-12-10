@@ -123,7 +123,10 @@ its speed, as thick as `density` says; streaks (`flow`) stay for what runs insid
 ## When the page drives the figure
 
 Use the scene's own `motions` and `joints` when the movement is a mechanism's: a crank, a piston, a sleeve, values
-along a range that a slider or a play button runs. Drive the figure from the page when a simulation decides where things
+along a range that a slider or a play button runs. A soft thing that bends (a tentacle, a cilium, a stem, a tail) is
+one part on a `bend` joint: drawn as a `tube` along a path of many points (it bends where it has vertices), rooted on
+what carries it (`parent`), with a `wave` so the tip follows the root later, and a second bend (`also`) about another
+axis when it should swirl; the page loads `dist/lk3d-bend.min.js`. Drive the figure from the page when a simulation decides where things
 are (a pendulum's swing solved each frame, waves summed at each point): turn and shift parts with
 `set({ move: { id: { turn, by } } })` (a bob turned about its pivot keeps its hook on the string), draw forces as
 `arrows` and a changing sheet (water, a membrane, a graph of z = f(x, y)) as a `surface`, both from the live add-on.

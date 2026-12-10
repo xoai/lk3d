@@ -3,17 +3,32 @@
 lk3d follows [semantic versioning](https://semver.org): before 1.0, a minor version (0.x.0) may change the scene
 format or the API, and says how to move.
 
-## Unreleased
+## 0.10.0 (10 December 2026)
 
-**Bending parts** (in progress): a joint that bends its parts all along a spine (a tentacle, a cilium, a stem).
+**Bending parts**: a joint that bends its parts all along a spine (a tentacle, a cilium, a stem), in a new add-on,
+`dist/lk3d-bend.min.js`, through a small hook in the core. No existing page changes (`LK3D.version` stays 3).
 
 - **The scene format names bend joints.** A joint's `bend` (`root`, `along`, `axis`, `length`; its value is the
   spine's curvature in degrees over its length), its `wave` (`lag`, `grow`, `per`: the drive running down the spine,
   later towards the tip) and `also` (a second bend of the same parts, about its own axis). The validator refuses an
   axis within 10° of the spine, a spine without root, along and length, a joint hung on a bend, a rod or aim on a bend,
   a wave without a motion's drive, more than two bends a part, and a model's part on a bend. The joints' solver
-  carries a bend joint whole with its parent. Drawing the bend comes later in this release (the bend add-on,
-  `dist/lk3d-bend.min.js`).
+  carries a bend joint whole with its parent.
+- **Drawn bent, and still a part.** A page whose scene has a bend joint loads the bend add-on after the engine (without
+  it the scene is refused, naming it; the ES module has it built in). When the pose changes, the add-on bends the
+  part's rest geometry along the spine (exact arcs, frames that keep a strand's thickness) into its own batch, with its
+  normals and outline normals, and the part is picked where it is now, labelled on its spine's middle, cut, faded,
+  hidden, taken apart whole, see-through; its edges are not drawn. In WebGL 2, WebGL 1 and 2D. A wave runs the drive
+  down the spine (`lag`, `grow`, `per`); a second bend (`also`) swirls it.
+- **Checked and measured bent.** `lk3d check` checks a bending part bent at each value of the motions that move it
+  (a strand that bends into another part is caught, with the usual sentence), refuses a bend past 360° along its
+  spine, and counts bending parts in its size line; `measure` takes sizes on the bent part; `lk3d render` draws it
+  bent.
+- **Exported as a skinned mesh.** `lk3d export` and the module's `sceneToGLB` write a bending part as a skinned mesh:
+  eight bones along its spine, each vertex between two of them, posed at the motions' values and turned in each
+  motion's animation. A page's own `exportGLB()` writes it as it is bent now.
+- **Keys read in one place.** `between` and a joint's `scaled` live in `src/keys.js` (motion.js and joints.js export
+  them as before); `LK3D.scaled` lends the bend add-on the core's own.
 - **The core's budget: 74.7 KB**, from 74.5, the ceiling of the user's decision of 23 November 2026 over 0.8.0 and
   0.9.0, frozen since. A new written decision, the user's of 10 December 2026 for bending parts: the core may grow to
   at most 75.1 KB, each step to the code's measured need: 74.6 for the joints' solver carrying bend joints (76,313

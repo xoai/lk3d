@@ -69,7 +69,8 @@ Show the inside without a click when the inside is the idea: a `section` and `se
 
 Map the idea to the object: which part does the work (the **accent**, `accent: true`, one or two at most), what moves
 (spin, handles, `motions` for a mechanism's sequence (a sleeve sliding back), `joints` for linkages (a crank, its piston held by
-the rod, the rod aimed at the pin, a cam at half speed: exact, without keys for each part), flow streaks
+the rod, the rod aimed at the pin, a cam at half speed: exact, without keys for each part), `bend` joints for what
+bends all along its length (a tentacle, a cilium, a stem: the bend add-on, `dist/lk3d-bend.min.js`), flow streaks
 inside it, streams of air or gas around it, liquids in vessels and gases under pistons that move by their laws
 (`vessels`, `liquids`, `gases`: a funnel pouring, a piston rising as the gas is heated)), what is inside (cut open with `section`, see-through casings with `xray`), what comes apart and
 in which direction (`explode`).

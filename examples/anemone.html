@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>lk3d · a sea anemone in a current</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <nav><a href="index.html">← examples</a></nav>
+    <h1>A sea anemone in a current</h1>
+    <p>
+      Each tentacle is one part on a <code>bend</code> joint: it bends all along its length instead of kinking at
+      joints, its root driven by the current and the tip following a little later (a <code>wave</code> with a
+      <code>lag</code>, bending a little more towards the tip, <code>grow</code>). A second bend about another axis
+      (<code>also</code>) makes each one swirl rather than swing in one plane. The tentacles stay parts while they move:
+      choose one and it is picked where it is now, labelled, taken apart with the rest. Play the current, or drag its
+      slider.
+    </p>
+    <div id="fig"></div>
+  </main>
+  <script src="../dist/lk3d.min.js"></script>
+  <script src="../dist/lk3d-bend.min.js"></script>
+  <script type="module">
+    import { scene as load } from './load.js';
+    const scene = await load('anemone'); // (examples/scenes/anemone.json: the playground opens the same)
+    LK3D.mount(document.getElementById('fig'), scene, { style: 'studio' });
+  </script>
+</html>

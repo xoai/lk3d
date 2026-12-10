@@ -19,7 +19,7 @@ import './detailed.js'; // (the detail add-on: a hull is measured like any other
 import { buildFitting, shapesOf, flatten } from './geometry.js';
 import { buildBVH, nearest } from './bvh.js';
 import { M, add, sub, mulv, len, dot } from './math.js';
-import { poseOf, poser, extentAlong } from './posed.js';
+import { poseOf, poser, extentAlong, bender } from './posed.js';
 
 const QUALITY = 4,
   AXES = 'xyz',
@@ -104,6 +104,7 @@ export function measure(scene, measures) {
   const parts = scene.parts || [],
     indexOf = new Map(parts.map((part, k) => [part.id, k])),
     poseMatrix = poser(scene),
+    bent = bender(scene), // (a part on bend joints: measured bent, as it is drawn)
     context = { models: scene.models, cache: new Map() },
     shapes = new Map(), // part index → its shapes, placed (made when first asked)
     errors = new Map(); // part index → the most its mesh is from its shapes
@@ -178,7 +179,7 @@ export function measure(scene, measures) {
       const i = indexOf.get(token),
         { matrix, shift } = placed(i, pose),
         centre = [0, 1, 2].map((axis) => {
-          const [low, high] = extentAlong(built.parts[i], matrix, axis);
+          const [low, high] = extentAlong(bent(built.parts[i], pose.values).part, matrix, axis);
           return (low + high) / 2 + shift[axis];
         });
       return [centre, partError(i)];
@@ -323,7 +324,11 @@ export function measure(scene, measures) {
       const i = onePart(spec.size),
         axis = [...AXES].indexOf(spec.axis); // (one letter: 'xyz'.indexOf would take 'xy' or '')
       if (axis < 0) refuse('size: an axis, x, y or z');
-      const [low, high] = extentAlong(built.parts[i], placed(i, pose).matrix, axis);
+      const [low, high] = extentAlong(
+        bent(built.parts[i], /** @type {any} */ (pose).values).part,
+        placed(i, pose).matrix,
+        axis,
+      );
       [value, e, kind] = spec.half
         ? [(high - low) / 2, partError(i), 'length']
         : [high - low, 2 * partError(i), 'length'];

@@ -328,3 +328,29 @@ test('expect size is measured as measure measures it: a ten-sided cylinder is 2 
     /c is 2 along z, not 2\.5 to 3/,
   );
 });
+
+test('a bending part is measured bent: a quarter turn of a strand 2 long is an arc of radius 4/π', () => {
+  const scene = {
+    parts: [{ id: 'tua', shapes: [{ tube: [...Array(25)].map((_, k) => [0, (-2 * k) / 24, 0]), r: 0.1 }] }],
+    motions: [{ id: 'nhip', range: [0, 1] }],
+    joints: [
+      {
+        id: 'tua',
+        parts: ['tua'],
+        bend: { root: [0, 0, 0], along: [0, -1, 0], axis: [0, 0, 1], length: 2 },
+        drive: {
+          motion: 'nhip',
+          keys: [
+            [0, 0],
+            [1, 90],
+          ],
+        },
+      },
+    ],
+    steps: [{ id: 'cong', motion: { nhip: 1 } }],
+  };
+  const R = 4 / Math.PI,
+    { values } = measure(scene, { rest: { size: 'tua', axis: 'y' }, bent: { size: 'tua', axis: 'y', step: 'cong' } });
+  assert.ok(Math.abs(values.rest - 2) < 0.01, `straight: ${values.rest}`);
+  assert.ok(Math.abs(values.bent - (R + 0.1)) < 0.02, `bent: ${values.bent}, the arc ${R + 0.1}`);
+});

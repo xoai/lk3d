@@ -23,6 +23,8 @@ import { M, add, mulv, sub, cross, dot, len, norm } from './math.js';
 import { tracksOf, motionMatrix, fadeOf } from './motion.js';
 import { expand, partsNamed, timing } from './sequence.js';
 import { jointsOf, jointOf, motionsOf, solve as solveJoints } from './joints.js';
+import { bendsOf, turnOf } from './bend.js';
+import { bender } from './posed.js';
 import * as FX from './fluids.js';
 import { stepState } from './stepstate.js';
 import { placements } from './place.js';
@@ -311,7 +313,37 @@ export function lint(scene, options = {}) {
     indexById = new Map((scene.parts || []).map((part, k) => [part.id, k])),
     path = (part) => `parts[${indexById.get(part.id) ?? part.index}]`,
     problems = [],
-    solids = built.parts.filter((part) => part.triangleCount > 0).map(solidOf);
+    restSolids = built.parts.filter((part) => part.triangleCount > 0).map(solidOf);
+  // a part on bend joints (bend.js) is checked as it is bent: with every motion at its start here, and as each motion
+  // moves it below (its geometry, tree, box and samples made for each shape; closed or not as at rest)
+  const bend = bender(scene),
+    allJoints = jointsOf(scene),
+    bendJoints = restSolids.map((solid) => bendsOf(allJoints, solid.part)),
+    bentAt = new Map(),
+    solidAt = (/** @type {number} */ i, /** @type {Record<string, number>} */ values) => {
+      const rest = restSolids[i];
+      if (!bendJoints[i].length) return rest;
+      const key = `${i} ${JSON.stringify(values)}`;
+      if (!bentAt.has(key)) {
+        const { part, spine } = bend(rest.part, values),
+          mesh = flatten(part),
+          low = [Infinity, Infinity, Infinity],
+          high = [-Infinity, -Infinity, -Infinity];
+        mesh.positions.forEach((value, k) => {
+          low[k % 3] = Math.min(low[k % 3], value);
+          high[k % 3] = Math.max(high[k % 3], value);
+        });
+        bentAt.set(key, {
+          part: { ...part, min: low, max: high },
+          mesh,
+          bvh: buildBVH(mesh),
+          closed: rest.closed,
+          spine,
+        });
+      }
+      return bentAt.get(key);
+    },
+    solids = restSolids.map((solid, i) => solidAt(i, {}));
   // parts that make nothing to draw, or a shape whose numbers are not numbers (NaN): the rest of the check is blind there
   for (const part of built.parts)
     if (
@@ -358,6 +390,13 @@ export function lint(scene, options = {}) {
   // (a part on a joint is posed by it too: moved by the motion when the joint's value comes from it)
   const sceneJoints = jointsOf(scene),
     jointFor = solids.map((solid) => jointOf(sceneJoints, solid.part)),
+    // (the motions that move a part's joints: a bending part's, those of both its bends)
+    movedBy = solids.map((solid, i) => {
+      const ids = new Set();
+      for (const joint of bendJoints[i].length ? bendJoints[i] : [jointFor[i]].filter(Boolean))
+        for (const id of motionsOf(sceneJoints, joint)) ids.add(id);
+      return ids;
+    }),
     poses = new Map(),
     jointAt = (i, values) => {
       if (!jointFor[i]) return M.id();
@@ -371,22 +410,23 @@ export function lint(scene, options = {}) {
         (count, track) => count + (track.move || (track.turn && track.turn.keys) || []).length,
         0,
       ),
-      steps = Math.min(
-        64,
-        Math.max(
-          16,
-          keyCount * 4,
-          jointFor.some((joint) => joint && motionsOf(sceneJoints, joint).has(motion.id)) ? 48 : 0,
-        ),
-      ),
+      steps = Math.min(64, Math.max(16, keyCount * 4, movedBy.some((ids) => ids.has(motion.id)) ? 48 : 0)),
       tracks = solids.map((solid) => tracksOf(scene.motions, solid.part)),
       movers = solids
         .map((solid, i) => i)
-        .filter(
-          (i) =>
-            tracks[i].some((entry) => entry.motion === motion) ||
-            (jointFor[i] && motionsOf(sceneJoints, jointFor[i]).has(motion.id)),
-        );
+        .filter((i) => tracks[i].some((entry) => entry.motion === motion) || movedBy[i].has(motion.id));
+    // a bending part bent past a whole turn along its spine as the motion moves: it would pass through itself
+    for (const i of movers)
+      if (bendJoints[i].length) {
+        let most = 0;
+        for (let k = 0; k <= steps; k++)
+          most = Math.max(most, turnOf(solidAt(i, { [motion.id]: start + ((end - start) * k) / steps }).spine));
+        if (most > 360)
+          problems.push({
+            path: `joints[${(scene.joints || []).indexOf(bendJoints[i][0])}]`,
+            message: `${solids[i].part.id} bends ${Math.round(most)}° along its spine as ${motion.id} moves, past 360°: it would pass through itself (change the bend's keys)`,
+          });
+      }
     const matrixAt = (i, values) => M.mul(motionMatrix(tracks[i], values), jointAt(i, values)),
       restMatrices = solids.map((solid, i) => matrixAt(i, {}));
     for (const i of movers)
@@ -394,17 +434,19 @@ export function lint(scene, options = {}) {
         if (j === i || (movers.includes(j) && j < i) || allowed(solids[i].part.id, b.part.id)) continue;
         const a = solids[i];
         if (!a.closed && !b.closed) continue;
+        // (a bending part's shape changes with the motion: it is checked bent at each value, wherever the pair is)
+        const bends = !!(bendJoints[i].length || bendJoints[j].length);
         // how much of one is inside the other, judged in b's own frame (a placed there by `relative`, b at rest): only
         // where the two are to each other counts, so two parts that turn together rigidly (on one joint, say) are
         // judged the same at every angle. (Boxes compared in the scene's axes grow as the pair turns: parts whose faces
         // meet, passed over at the start, were tested mid-turn, where rounding put some of their points inside.)
-        const share = (relative) => {
-          const [lowA, highA] = boxAt(a, relative);
-          if ([0, 1, 2].some((k) => lowA[k] > b.part.max[k] - tolerance || b.part.min[k] > highA[k] - tolerance))
+        const share = (relative, sa = a, sb = b) => {
+          const [lowA, highA] = boxAt(sa, relative);
+          if ([0, 1, 2].some((k) => lowA[k] > sb.part.max[k] - tolerance || sb.part.min[k] > highA[k] - tolerance))
             return 0;
           return Math.max(
-            b.closed ? throughMatrices(a, relative, b, REST, tolerance) : 0,
-            a.closed ? throughMatrices(b, REST, a, relative, tolerance) : 0,
+            sb.closed ? throughMatrices(sa, relative, sb, REST, tolerance) : 0,
+            sa.closed ? throughMatrices(sb, REST, sa, relative, tolerance) : 0,
           );
         };
         const relativeAt = (matrixA, matrixB) => M.mul(M.invert(matrixB), matrixA),
@@ -416,7 +458,8 @@ export function lint(scene, options = {}) {
             relative = relativeAt(matrixAt(i, values), matrixAt(j, values));
           // (where the pair keeps its pose to each other, nothing has changed since the start: the same, give or take
           // the rounding of the matrices' 32-bit numbers, which would move points that sit on a face in or out)
-          if (relative.some((value, n) => Math.abs(value - startRelative[n]) > 1e-5 * (1 + Math.abs(value))))
+          if (bends) worst = Math.max(worst, share(relative, solidAt(i, values), solidAt(j, values)));
+          else if (relative.some((value, n) => Math.abs(value - startRelative[n]) > 1e-5 * (1 + Math.abs(value))))
             worst = Math.max(worst, share(relative));
         }
         if (worst > atStart + 0.03)
@@ -639,6 +682,7 @@ export function lint(scene, options = {}) {
         0,
       ),
       triangles: Math.round(built.parts.reduce((count, part) => count + part.triangleCount, 0)),
+      bending: bendJoints.filter((joints) => joints.length).length,
       accents: built.parts.filter((part) => part.accent).length,
       named: built.parts.filter((part) => part.name).length,
       size: solids.length ? built.radius * 2 : 0,

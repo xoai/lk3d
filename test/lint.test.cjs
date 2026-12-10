@@ -648,3 +648,62 @@ test('L1: a texture on a part with no color is an error naming the part', () => 
   assert.ok(lint(scene()).problems.some((p) => p.path === 'parts[0]' && /texture but no color/.test(p.message)));
   assert.ok(!lint(scene('#8a9a6a')).problems.some((p) => /texture/.test(p.message)));
 });
+
+// a strand hanging down 2, a wire of 24 rings, bent by nhip from straight to a quarter turn about z (towards +x)
+const wire = [...Array(25)].map((_, k) => [0, (-2 * k) / 24, 0]);
+const bending = (
+  parts,
+  keys = [
+    [0, 0],
+    [1, 90],
+  ],
+) => ({
+  check: { float: true },
+  parts: [{ id: 'tua', shapes: [{ tube: wire, r: 0.1 }] }, ...parts],
+  motions: [{ id: 'nhip', range: [0, 1] }],
+  joints: [
+    {
+      id: 'tua',
+      parts: ['tua'],
+      bend: { root: [0, 0, 0], along: [0, -1, 0], axis: [0, 0, 1], length: 2 },
+      drive: { motion: 'nhip', keys },
+    },
+  ],
+});
+test('a bending part is checked bent: through a block in its way as it bends, past a whole turn, and counted', () => {
+  const block = (at) => ({ id: 'da', shapes: [{ box: [0.6, 0.6, 0.6] }], at });
+  // the bent arc runs through (0.84, −1.2) to (1.27, −1.27): through a block at (1, −1); clear of one at (−1, −1)
+  assert.ok(says(lint(bending([block([1, -1, 0])])), 'tua and da run into each other as nhip moves'));
+  assert.ok(!says(lint(bending([block([-1, -1, 0])])), 'run into each other'));
+  // straight, the same block is never in its way
+  assert.ok(
+    !says(
+      lint(
+        bending(
+          [block([1, -1, 0])],
+          [
+            [0, 0],
+            [1, 0],
+          ],
+        ),
+      ),
+      'run into each other',
+    ),
+  );
+  const far = lint(
+    bending(
+      [],
+      [
+        [0, 0],
+        [1, 400],
+      ],
+    ),
+  );
+  assert.ok(
+    far.problems.some((p) => p.path === 'joints[0]' && /bends 400° .*past 360°/.test(p.message)),
+    JSON.stringify(far.problems),
+  );
+  assert.ok(!says(lint(bending([])), 'past 360°'));
+  assert.equal(lint(bending([block([-1, -1, 0])])).summary.bending, 1);
+  assert.equal(lint({ parts: [base, post] }).summary.bending, 0);
+});

@@ -3,8 +3,9 @@
 // step says otherwise) and by its joints, solved; and its extent along an axis, from its posed vertices. Shared by
 // lk3d/lint (expect: size) and lk3d/measure, so the two cannot measure differently. Not part of the runtime bundle.
 import { M } from './math.js';
-import { tracksOf, motionMatrix } from './motion.js';
+import { tracksOf, motionMatrix, startOf } from './motion.js';
 import { jointsOf, jointOf, solve } from './joints.js';
+import { bendsOf, spineFor, bendPoints } from './bend.js';
 import { stepState } from './stepstate.js';
 
 /**
@@ -68,4 +69,42 @@ export function extentAlong(part, matrix, axis) {
       }
     }
   return [low, high];
+}
+
+/**
+ * Each part's geometry at the motions' values: a part on bend joints (bend.js) bent there, its batches' positions bent
+ * (in the scene's frame, where such a part is built) and the rest of it kept, with its spine; any other part as it is
+ * (spine null). The joints solved once a set of values.
+ * @param {any} scene
+ * @returns {(part: any, values: Record<string, number>) => { part: any, spine: any }}
+ */
+export function bender(scene) {
+  const sceneJoints = jointsOf(scene),
+    motions = scene.motions || [],
+    solved = new Map();
+  return (part, values) => {
+    const bends = bendsOf(sceneJoints, part);
+    if (!bends.length) return { part, spine: null };
+    const key = JSON.stringify(values);
+    if (!solved.has(key)) solved.set(key, solve(sceneJoints, motions, values));
+    const spine = spineFor(bends, solved.get(key).value, (id) => {
+      const motion = motions.find((/** @type {any} */ each) => each.id === id);
+      return values[id] ?? (motion ? startOf(motion) : undefined);
+    });
+    return {
+      spine,
+      part: {
+        ...part,
+        batches: part.batches.map((/** @type {any} */ batch) => ({
+          ...batch,
+          mesh: {
+            positions: bendPoints(spine, batch.mesh.positions, new Array(batch.mesh.positions.length)),
+            normals: batch.mesh.normals,
+            indices: batch.mesh.indices,
+            count: batch.mesh.positions.length / 3,
+          },
+        })),
+      },
+    };
+  };
 }

@@ -30,7 +30,8 @@ export function makeIdle(c) {
     }
   };
   const batches = [];
-  for (const part of c.built_.parts) if (!part.fluid) for (const batch of part.batches) batches.push(batch); // (a fluid's shape changes)
+  for (const part of c.built_.parts)
+    if (!part.fluid && !part.bends) for (const batch of part.batches) batches.push(batch); // (a fluid's or a bending part's shape changes)
 
   // ---- the trees for picking first, just after the first picture, so pointing never waits for one
   {

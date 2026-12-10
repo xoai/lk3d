@@ -991,7 +991,9 @@ function build(spec, quality, max, partMax) {
   // part's own frame and placed by its matrix, so their outlines, crease shading, edges and GPU buffers are made once
   const context = { models: spec.models, cache: new Map() },
     sharedParts = new Map(),
-    outlines = new WeakMap();
+    outlines = new WeakMap(),
+    // (parts a bend joint bends, bend.js: their geometry their own, in the scene's frame, every shape merged)
+    bending = new Set((spec.joints || []).flatMap((joint) => (joint.bend ? joint.parts : [])));
   // liquids and gases (fluids.js): their parts' shapes are their bodies at the start, made from their vessels
   /** @type {Map<string, any> | null} */
   let fluidShapes = null;
@@ -1009,8 +1011,9 @@ function build(spec, quality, max, partMax) {
       fluidShapes && fluidShapes.has(given.id)
         ? { ...given, shapes: fluidShapes.get(given.id) ? [fluidShapes.get(given.id)] : [], fluid: true }
         : given;
-    const placement = part.placement_ || M.trs(part.at, part.rot, part.scale),
-      keepsPlacement = rigid(placement), // (a stretched or mirrored part is baked, as its shapes are)
+    const bends = bending.has(part.id) || bending.has(part.group),
+      placement = part.placement_ || M.trs(part.at, part.rot, part.scale),
+      keepsPlacement = !bends && rigid(placement), // (a stretched or mirrored part is baked, as its shapes are)
       baked = keepsPlacement ? M.id() : placement,
       key = keepsPlacement && !part.fluid && JSON.stringify([part.shapes, part.edges]),
       shared = key && sharedParts.get(key),
@@ -1041,7 +1044,7 @@ function build(spec, quality, max, partMax) {
       } // a textured model: a batch of its own
       // a shape whose seams or texture the detail add-on draws: a batch of its own, out of the groups, its mesh kept in the
       // shape's own frame (local: from what is drawn back to that frame; the identity when its copies are placed whole)
-      if (detailAddOn && (shape.seams || shape.texture)) {
+      if (!bends && detailAddOn && (shape.seams || shape.texture)) {
         const whole = matrices.every(rigid);
         let mesh = built.mesh,
           local = M.id();
@@ -1062,7 +1065,7 @@ function build(spec, quality, max, partMax) {
       }
       // copies are drawn by the GPU only when each is a rotation and a uniform scale (its shader turns normals by the
       // matrix itself); a mirrored or stretched copy is baked into the part's own geometry instead
-      if (matrices.length === 1 || !matrices.every(rigid)) {
+      if (bends || matrices.length === 1 || !matrices.every(rigid)) {
         if (shared) continue;
         const from = merged.indices.length;
         for (const m of built.placements) merged.add(built.mesh, M.mul(baked, m));
@@ -1076,7 +1079,7 @@ function build(spec, quality, max, partMax) {
         placements: [keepsPlacement ? placement : M.id()],
         drawsEdges: true,
         soft,
-        dynamic: part.fluid || undefined,
+        dynamic: part.fluid || bends || undefined,
       });
     let low = [1e9, 1e9, 1e9],
       high = [-1e9, -1e9, -1e9],
@@ -1143,6 +1146,7 @@ function build(spec, quality, max, partMax) {
       hidden: !!part.hidden,
       hiddenByScene: !!part.hidden, // (what the scene itself hides: set({hide}) adds to it)
       fluid: !!part.fluid, // (a liquid's or a gas's body: its shape changes as it flows, drains or is heated)
+      bends, // (bent by its bend joints: its shape changes as they move)
       // light it gives all the time (emit), in its glow colour; the page's glow raises it, never below (api.js)
       emit: +(part.emit ?? model.emit) || 0,
       glowLevel: 0,

@@ -63,7 +63,8 @@
     "./bundle-live": "./dist/lk3d-live.min.js",
     "./bundle-story": "./dist/lk3d-story.min.js",
     "./bundle-detail": "./dist/lk3d-detail.min.js",
-    "./bundle-atoms": "./dist/lk3d-atoms.min.js"
+    "./bundle-atoms": "./dist/lk3d-atoms.min.js",
+    "./bundle-bend": "./dist/lk3d-bend.min.js"
   },
   "files": [
     "bin/",
@@ -96,6 +97,7 @@
     "./src/live-script.js",
     "./src/story.js",
     "./src/story-script.js",
+    "./src/bend-script.js",
     "./src/detailed.js",
     "./src/detail-script.js",
     "./src/atoms-script.js",

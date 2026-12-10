@@ -12,7 +12,7 @@
 // The spine is followed in steps; each carries a frame, so a point at rest root + s · along + offset goes to the
 // spine's point at s plus the frame at s turning offset: a strand keeps its thickness, a sheet its width. Points before
 // the root or past the tip are carried rigidly by the root's or the tip's frame. Normals turn with the frames.
-import { scaled } from './joints.js';
+import { scaled } from './keys.js';
 
 export const STEPS = 24; // (the spine's steps: frames 3.75° apart at a quarter turn)
 
@@ -81,69 +81,81 @@ export function curvatureOf(joint, value, motionValue) {
 export const motionOf = (joint) => (joint.drive == null ? undefined : (joint.drive.motion ?? joint.drive));
 
 // the spine of a part's bends ([first, second?]) at their curvatures (functions of t, as curvatureOf gives): its
-// points (relative to the root) and frames at each step's start, and each step's angles (radians, one per bend)
+// points (relative to the root) and frames at each step's start, and each step's turn: a vector along the axis it
+// turns about, as long as the angle (radians). Each bend's axis is taken across the spine (what lies along it would
+// twist, not bend); in a step two bends turn about the sum of their axes each times its angle (the same as one after
+// the other, to within the square of a step's few degrees)
 export function spineOf(bends, curvatures, steps = STEPS) {
   const first = bends[0].bend,
     along = unit(first.along),
-    // (each axis taken across the spine: what lies along it would twist, not bend)
-    axes = bends.map((joint) => {
-      const axis = joint.bend.axis,
-        across = dot(axis, along);
-      return unit([axis[0] - across * along[0], axis[1] - across * along[1], axis[2] - across * along[2]]);
-    }),
-    length = first.length,
-    step = length / steps,
-    angles = [],
-    points = [[0, 0, 0]],
-    frames = [IDENTITY];
+    /** @type {{ root: number[], along: number[], length: number, steps: number, step: number, turns: number[][], points: number[][], frames: number[][] }} */
+    spine = {
+      root: first.root,
+      along,
+      length: first.length,
+      steps,
+      step: first.length / steps,
+      turns: [],
+      points: [[0, 0, 0]],
+      frames: [IDENTITY],
+    };
   for (let k = 0; k < steps; k++) {
-    const middle = (k + 0.5) / steps;
-    angles.push(curvatures.map((curvature) => (curvature(middle) * Math.PI) / 180 / steps));
-    const { at, frame } = within({ along, axes, angles, points, frames, step }, k, 1);
-    points.push(at);
-    frames.push(frame);
+    const turnBy = [0, 0, 0];
+    bends.forEach((joint, b) => {
+      const axis = joint.bend.axis,
+        across = dot(axis, along),
+        angle = (curvatures[b]((k + 0.5) / steps) * Math.PI) / 180 / steps,
+        unitAxis = unit([axis[0] - across * along[0], axis[1] - across * along[1], axis[2] - across * along[2]]);
+      for (let i = 0; i < 3; i++) turnBy[i] += unitAxis[i] * angle;
+    });
+    spine.turns.push(turnBy);
+    const { at, frame } = within(spine, k, 1);
+    spine.points.push(at);
+    spine.frames.push(frame);
   }
-  return { root: first.root, along, axes, length, steps, step, angles, points, frames };
+  return spine;
 }
 
-// how far the spine turns in all (degrees, each bend's turns added as they come): past 360° it passes through itself
-export const turnOf = (spine) => (spine.angles.reduce((sum, step) => sum + Math.hypot(...step), 0) * 180) / Math.PI;
+// how far the spine turns in all (degrees): past 360° it passes through itself
+export const turnOf = (spine) => (spine.turns.reduce((sum, turnBy) => sum + Math.hypot(...turnBy), 0) * 180) / Math.PI;
 
-// the point and frame a fraction f (0 to 1) of the way through step k, from that step's start
+// the point and frame a fraction f (0 to 1) of the way through step k, from that step's start: a stretch of constant
+// curvature is an arc, whose chord is its length times sin(φ/2) / (φ/2), along the direction half-way round
 function within(spine, k, f) {
-  const { along, axes, angles, points, frames, step } = spine,
-    half = axes.reduce((m, axis, b) => times(m, turn(axis, (angles[k][b] * f) / 2)), IDENTITY),
-    whole = axes.reduce((m, axis, b) => times(m, turn(axis, angles[k][b] * f)), IDENTITY),
-    // (a stretch of constant curvature is an arc: its chord is the arc's length times sin(φ/2) / (φ/2), along the
-    // direction half-way round)
-    phi = Math.hypot(...angles[k]) * f,
+  const { along, turns, points, frames, step } = spine,
+    phi = Math.hypot(...turns[k]) * f,
+    axis = unit(turns[k]),
     chord = f * step * (phi > 1e-9 ? Math.sin(phi / 2) / (phi / 2) : 1),
-    direction = apply(frames[k], apply(half, along)),
+    direction = apply(frames[k], apply(turn(axis, phi / 2), along)),
     start = points[k];
   return {
     at: [start[0] + direction[0] * chord, start[1] + direction[1] * chord, start[2] + direction[2] * chord],
-    frame: times(frames[k], whole),
+    frame: times(frames[k], turn(axis, phi)),
   };
 }
 
 // a part's rest positions (and normals) carried onto the spine, into out (and outNormals): flat arrays of x, y, z
-export function bendPoints(spine, positions, out, normals, outNormals) {
+// (turns: pairs [from, into] of flat arrays of directions turned with the points, normals and outline normals). A
+// ring of points round the spine shares one place along it: its point and frame are worked out once
+/** @param {any} spine @param {ArrayLike<number>} positions @param {number[]} out @param {any[][]} [turns] */
+export function bendPoints(spine, positions, out, turns = []) {
   const { root, along, length, steps, step } = spine;
+  let last = -1,
+    at = [0, 0, 0],
+    frame = IDENTITY;
   for (let i = 0; i < positions.length; i += 3) {
     const relative = [positions[i] - root[0], positions[i + 1] - root[1], positions[i + 2] - root[2]],
-      s = Math.max(0, Math.min(length, dot(relative, along))),
-      k = Math.min(steps - 1, Math.floor(s / step)),
-      { at, frame } = within(spine, k, s / step - k),
-      offset = [relative[0] - s * along[0], relative[1] - s * along[1], relative[2] - s * along[2]],
-      moved = apply(frame, offset);
-    out[i] = root[0] + at[0] + moved[0];
-    out[i + 1] = root[1] + at[1] + moved[1];
-    out[i + 2] = root[2] + at[2] + moved[2];
-    if (normals) {
-      const normal = apply(frame, [normals[i], normals[i + 1], normals[i + 2]]);
-      outNormals[i] = normal[0];
-      outNormals[i + 1] = normal[1];
-      outNormals[i + 2] = normal[2];
+      s = Math.max(0, Math.min(length, dot(relative, along)));
+    if (s !== last) {
+      const k = Math.min(steps - 1, Math.floor(s / step));
+      ({ at, frame } = within(spine, k, s / step - k));
+      last = s;
+    }
+    const moved = apply(frame, [relative[0] - s * along[0], relative[1] - s * along[1], relative[2] - s * along[2]]);
+    for (let axis = 0; axis < 3; axis++) out[i + axis] = root[axis] + at[axis] + moved[axis];
+    for (const [from, into] of turns) {
+      const turned = apply(frame, [from[i], from[i + 1], from[i + 2]]);
+      for (let axis = 0; axis < 3; axis++) into[i + axis] = turned[axis];
     }
   }
   return out;
@@ -168,4 +180,49 @@ export function spineFor(bends, values, motionAt, pageSet = () => false) {
       ),
     ),
   );
+}
+
+// ---- the figure's side (the bend add-on, dist/lk3d-bend.min.js, given to the core through LK3D.use): a bending
+// part's rest geometry bent into its batch for the pose now, its pick tree, outline, shadow, box and label point made
+// again; nothing while the pose's version is the one it was bent for. part: a built part (geometry.js, its geometry
+// its own, in the scene's frame); joints: jointsOf's; values: the solved joints' values; state: the figure's (motion,
+// joints); host: what the core lends its add-ons (refill)
+export function posePart(part, joints, values, state, version, host) {
+  if (part.bentFor === version) return;
+  part.bentFor = version;
+  const bends = part.bendJoints || (part.bendJoints = bendsOf(joints, part)),
+    spine = spineFor(
+      bends,
+      values,
+      (id) => state.motion[id],
+      (id) => state.joints[id] != null,
+    ),
+    low = [Infinity, Infinity, Infinity],
+    high = [-Infinity, -Infinity, -Infinity];
+  for (const batch of part.batches) {
+    const mesh = batch.mesh,
+      rest = batch.rest || (batch.rest = [mesh.positions.slice(), mesh.normals.slice(), batch.outlineNormals.slice()]),
+      // (a new mesh over the same arrays: what is kept for the mesh, its pick tree, is made again for this one)
+      bent = Object.assign(Object.create(Object.getPrototypeOf(mesh)), mesh);
+    // (its outline normals turned with it, as its normals are, from theirs at rest)
+    bendPoints(spine, rest[0], bent.positions, [
+      [rest[1], bent.normals],
+      [rest[2], batch.outlineNormals],
+    ]);
+    for (let i = 0; i < bent.positions.length; i++) {
+      low[i % 3] = Math.min(low[i % 3], bent.positions[i]);
+      high[i % 3] = Math.max(high[i % 3], bent.positions[i]);
+    }
+    batch.mesh = bent;
+    batch.bvh = null;
+    batch.version = (batch.version || 0) + 1; // (its shadow drawn again)
+    host.refill(batch);
+  }
+  part.min = low;
+  part.max = high;
+  part.center = low.map((value, axis) => (value + high[axis]) / 2);
+  // its label on the middle of its spine (or on the point the scene gives), bent with it
+  const { root, along, length } = spine,
+    anchor = Array.isArray(part.label) ? part.label : root.map((value, axis) => value + (along[axis] * length) / 2);
+  part.anchor = bendPoints(spine, anchor, [0, 0, 0]);
 }

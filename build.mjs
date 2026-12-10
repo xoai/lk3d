@@ -26,7 +26,8 @@ export const MODELS_ENTRY = path.join(HERE, 'src/models-script.js'),
   LIVE_ENTRY = path.join(HERE, 'src/live-script.js'),
   STORY_ENTRY = path.join(HERE, 'src/story-script.js'),
   DETAIL_ENTRY = path.join(HERE, 'src/detail-script.js'),
-  ATOMS_ENTRY = path.join(HERE, 'src/atoms-script.js');
+  ATOMS_ENTRY = path.join(HERE, 'src/atoms-script.js'),
+  BEND_ENTRY = path.join(HERE, 'src/bend-script.js');
 const EXPORTER = path.join(HERE, 'src/export-script.js'),
   MODULE = path.join(HERE, 'src/export.js');
 // lk3d's promise is to stay small: the global script, gzipped, may not grow past this. It was 57 KB until November
@@ -37,16 +38,20 @@ const EXPORTER = path.join(HERE, 'src/export-script.js'),
 // step, to its measured need), 74.3 (its shader slots, per-draw hooks, late add-on) and 74.5 (credits for textures
 // and atom blocks, bevel marks), the ceiling, frozen at 74.5: a raise needs a written decision in the CHANGELOG. Then
 // the user's decision of 2026-12-10 (bending parts, lk3d-bend): measured steps to at most 75.1, 74.6 the first (the
-// joints' solver carrying bend joints); frozen again at each step: a raise past 75.1 needs a new written decision. The
-// add-ons have budgets of their own.
-export const BUDGET_KB = 74.6;
+// joints' solver carrying bend joints), 74.7 the second (the figure's bend hook: bending parts' geometry their own,
+// the pose calling the bend add-on, refused without it); frozen again at each step: a raise past 75.1 needs a new
+// written decision. The add-ons have budgets of their own.
+export const BUDGET_KB = 74.7;
 export const MODELS_BUDGET_KB = 5,
   EXPORT_BUDGET_KB = 3.1,
   LIVE_BUDGET_KB = 4,
   STORY_BUDGET_KB = 5,
   // (realism's add-ons, each raised to its measured need as its code comes, to at most 9 and 6 KB: lk3d-realism.md R8)
   DETAIL_BUDGET_KB = 5,
-  ATOMS_BUDGET_KB = 0.3;
+  ATOMS_BUDGET_KB = 0.3,
+  // (bending parts' add-on: 1.7 KB, its measured need, the user's decision of 2026-12-10 over the 1.5 first set:
+  // lk3d-bend.md §6.2)
+  BEND_BUDGET_KB = 1.7;
 
 export const squeeze = (glsl) =>
   glsl
@@ -128,6 +133,17 @@ const coreMaths = {
     }));
   },
 };
+// the bend add-on reads a joint's drive off its keys as the core does, with the core's own function (LK3D.scaled)
+const coreKeys = {
+  name: 'core-keys',
+  setup(b) {
+    b.onResolve({ filter: /^\.\/keys\.js$/ }, () => ({ path: 'core-keys', namespace: 'core-keys' }));
+    b.onLoad({ filter: /.*/, namespace: 'core-keys' }, () => ({
+      contents: 'export const scaled = (r, v) => globalThis.LK3D.scaled(r, v);',
+      loader: 'js',
+    }));
+  },
+};
 const options = (format, entry) => ({
   entryPoints: [entry],
   banner: { js: BANNER },
@@ -138,7 +154,12 @@ const options = (format, entry) => ({
   target: 'es2020', // (Chrome and Edge 80, Firefox 74, Safari 13.1: README; `?.` and `??` kept as written)
   mangleProps: /_$/,
   mangleCache: contextNames(),
-  plugins: [MODELS_ENTRY, STORY_ENTRY, DETAIL_ENTRY, ATOMS_ENTRY].includes(entry) ? [glsl, coreMaths] : [glsl],
+  plugins:
+    entry === BEND_ENTRY
+      ? [glsl, coreMaths, coreKeys]
+      : [MODELS_ENTRY, STORY_ENTRY, DETAIL_ENTRY, ATOMS_ENTRY].includes(entry)
+        ? [glsl, coreMaths]
+        : [glsl],
 });
 
 export async function bundle(format = 'iife', entry = ENTRY) {
@@ -169,7 +190,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     live = await bundle('iife', LIVE_ENTRY),
     story = await bundle('iife', STORY_ENTRY),
     detail = await bundle('iife', DETAIL_ENTRY),
-    atoms = await bundle('iife', ATOMS_ENTRY);
+    atoms = await bundle('iife', ATOMS_ENTRY),
+    bender = await bundle('iife', BEND_ENTRY);
   writeWhole(path.join(dist, 'lk3d.min.js'), iife);
   writeWhole(path.join(dist, 'lk3d.mjs'), esm);
   writeWhole(path.join(dist, 'lk3d-models.min.js'), models);
@@ -178,6 +200,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   writeWhole(path.join(dist, 'lk3d-story.min.js'), story);
   writeWhole(path.join(dist, 'lk3d-detail.min.js'), detail);
   writeWhole(path.join(dist, 'lk3d-atoms.min.js'), atoms);
+  writeWhole(path.join(dist, 'lk3d-bend.min.js'), bender);
   const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(1),
     bytes = (s) => zlib.gzipSync(s, { level: 9 }).length,
     gz = (s) => (bytes(s) / 1024).toFixed(1);
@@ -188,7 +211,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       `dist/lk3d-live.min.js ${kb(live)} KB (${gz(live)} KB gzipped), ` +
       `dist/lk3d-story.min.js ${kb(story)} KB (${gz(story)} KB gzipped), ` +
       `dist/lk3d-detail.min.js ${kb(detail)} KB (${gz(detail)} KB gzipped), ` +
-      `dist/lk3d-atoms.min.js ${kb(atoms)} KB (${gz(atoms)} KB gzipped)`,
+      `dist/lk3d-atoms.min.js ${kb(atoms)} KB (${gz(atoms)} KB gzipped), ` +
+      `dist/lk3d-bend.min.js ${kb(bender)} KB (${gz(bender)} KB gzipped)`,
   );
   // (compared exactly: a rounded 42.0 may be a few bytes over)
   if (process.argv.includes('--size'))
@@ -200,6 +224,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       ['lk3d-story.min.js', story, STORY_BUDGET_KB],
       ['lk3d-detail.min.js', detail, DETAIL_BUDGET_KB],
       ['lk3d-atoms.min.js', atoms, ATOMS_BUDGET_KB],
+      ['lk3d-bend.min.js', bender, BEND_BUDGET_KB],
     ])
       if (bytes(js) > budget * 1024) {
         console.error(`✗ dist/${file} is ${bytes(js)} B gzipped, over its budget of ${budget} KB`);

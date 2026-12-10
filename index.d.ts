@@ -728,7 +728,7 @@ declare const LK3D: {
   /** bending parts (a scene's bend joints), set by the bend add-on (dist/lk3d-bend.min.js) or the ES module
    * (internal); a scene with a bend joint is refused until it has been */
   bend?: {
-    pose: (part: unknown, host: unknown) => void;
+    pose: (part: unknown, ...more: unknown[]) => void;
   };
 };
 /** the glTF reader the models add-on brings (the reader's own types are internal) */

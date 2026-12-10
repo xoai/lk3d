@@ -9,19 +9,9 @@
 // about an axis through center; between keys, a straight line (ease: true, a smooth start and stop at each key).
 import { M, mulv } from './math.js';
 import { rotAxis } from './handles.js';
+import { between } from './keys.js';
 
-// a value between keys [[t, v], …] (v a number or a vector), held past the first and last
-export function between(keys, t, ease) {
-  let keyIndex = 0;
-  while (keyIndex + 2 < keys.length && t > keys[keyIndex + 1][0]) keyIndex++;
-  const [t0, before] = keys[keyIndex],
-    [t1, after] = keys[Math.min(keyIndex + 1, keys.length - 1)];
-  let fraction = t1 > t0 ? Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) : 0;
-  if (ease) fraction = fraction * fraction * (3 - 2 * fraction);
-  return Array.isArray(before)
-    ? before.map((value, i) => value + (after[i] - value) * fraction)
-    : before + (after - before) * fraction;
-}
+export { between };
 
 // the tracks that move a part (it is named, or its group), with their motion
 export const tracksOf = (motions, part) =>

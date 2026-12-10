@@ -221,7 +221,10 @@ export function makeLoop(c) {
         changed.put(part.spin && c.state_.spin);
         changed.put(part.joint && c.poseVersion_);
         for (const entry of part.tracks) changed.put(c.state_.motion[entry.motion.id]);
-        if (changed.end()) part.matrix = c.modelMatrix_(part);
+        if (changed.end()) {
+          part.matrix = c.modelMatrix_(part);
+          if (part.bends) c.bendNow_(part);
+        }
         // (a fade track's alpha multiplies the part's own: below 0.05 it counts as hidden everywhere)
         part.fade = part.fades ? fadeOf(part.tracks, c.state_.motion) : 1;
         // (under high contrast, prefers-contrast: more or forced-colors, gel and clear are opaque, with their outline)

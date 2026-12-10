@@ -90,14 +90,17 @@ function mount(el, spec, opts = {}) {
     notedDetail = true;
     console.info('lk3d: load dist/lk3d-detail.min.js to draw all of this scene');
   }
-  // a scene with sequences needs the story add-on (dist/lk3d-story.min.js), which expands each into a motion: refused,
-  // naming it, without it (an element is drawn once it joins)
-  const story = LK3D.story;
-  if (spec.sequences?.length && !story) {
-    const error = new Error('lk3d: this scene has sequences: load dist/lk3d-story.min.js after dist/lk3d.min.js');
-    /** @type {any} */ (error).addOn = 'story';
-    throw error;
-  }
+  // a scene with sequences needs the story add-on (dist/lk3d-story.min.js), which expands each into a motion, and one
+  // with a bend joint the bend add-on (dist/lk3d-bend.min.js), which bends its parts: refused, naming it, without it (an
+  // element is drawn once it joins)
+  const story = LK3D.story,
+    need = (/** @type {string} */ name, /** @type {string} */ what) => {
+      const error = new Error(`lk3d: this scene ${what}: load dist/lk3d-${name}.min.js after dist/lk3d.min.js`);
+      /** @type {any} */ (error).addOn = name;
+      throw error;
+    };
+  if (spec.sequences?.length && !story) need('story', 'has sequences');
+  if (spec.joints?.some((/** @type {any} */ joint) => joint.bend) && !LK3D.bend) need('bend', 'bends parts');
   css();
   if (el.lk3d) el.lk3d.destroy(); // (mounting again on the same element replaces the figure there)
   if ((spec.lk3d || 0) > FORMAT && !warned) {

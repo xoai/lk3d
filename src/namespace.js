@@ -3,6 +3,7 @@
 // page may change them at any time (defaults, locales, themes, reduce, and toGLB, set by the exporter).
 import { buildScene, flatten, useModels, modelsMissing, modelsError, detailMissing, detailError } from './geometry.js';
 import { M } from './math.js';
+import { scaled } from './keys.js';
 import { clock, refreshFrom } from './clock.js';
 import { safeHTML } from './figure/dom.js';
 import { THEMES } from './figure/look.js';
@@ -54,6 +55,8 @@ const LK3D = {
   ).split(' '),
   // (for lk3d's own tests and tools, and the models add-on, which takes its matrices from here; not part of the API)
   M,
+  // (a joint's value read off its drive's keys, as the core reads it: for the bend add-on's waves; not part of the API)
+  scaled,
   refreshFrom,
 };
 export default LK3D;

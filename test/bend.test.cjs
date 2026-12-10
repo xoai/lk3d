@@ -19,7 +19,7 @@ const even = (degrees) => () => degrees;
 const bent = (spine, points, normals) => {
   const out = new Array(points.length),
     outNormals = normals && new Array(normals.length);
-  bendPoints(spine, points, out, normals, outNormals);
+  bendPoints(spine, points, out, normals ? [[normals, outNormals]] : []);
   return normals ? [out, outNormals] : out;
 };
 const at = (flat, i) => flat.slice(i * 3, i * 3 + 3);

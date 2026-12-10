@@ -57,6 +57,11 @@ export function makePose(c) {
     }
     return pose.matrix.get(part.joint.id);
   };
+  // a bending part, bent by the bend add-on for the pose now (it does nothing while the pose's version is the same)
+  c.bendNow_ = (part) => {
+    jointMatrix(part);
+    LK3D.bend.pose(part, joints, /** @type {any} */ (pose).value, c.state_, c.poseVersion_, c.lent_);
+  };
 
   // where taking apart and the page's offset put a part (a move), and its frame there: T(explode + by), then the page's
   // turn about its center (a point of the part at rest)

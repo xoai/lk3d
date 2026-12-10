@@ -21,7 +21,9 @@
 // and their matrices for the motions' values.
 import { M, sub, mulv, dot, cross, norm } from './math.js';
 import { rotAxis } from './handles.js';
-import { between } from './motion.js';
+import { scaled } from './keys.js';
+
+export { scaled };
 
 const { pt: transformPoint, dir: transformDirection } = M;
 // the joints a joint reads: its parent, the one its value comes from, and the first bend a second bend bends too
@@ -75,9 +77,6 @@ export function motionsOf(sceneJoints, joint, seen = new Set()) {
     for (const motionId of motionsOf(sceneJoints, sceneJoints.byId.get(readId), seen)) motionIds.add(motionId);
   return motionIds;
 }
-
-export const scaled = (rule, value) =>
-  rule.keys ? between(rule.keys, value) : value * (rule.ratio ?? 1) + (rule.offset ?? 0);
 
 // each joint's value and matrix (scene coordinates at rest → where its parts are now) for the motions' values
 // ({motion id: value}, missing ones at their start) and the page's values for joints ({joint id: value}). A bend

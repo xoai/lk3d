@@ -14,10 +14,13 @@ format or the API, and says how to move.
   a wave without a motion's drive, more than two bends a part, and a model's part on a bend. The joints' solver
   carries a bend joint whole with its parent. Drawing the bend comes later in this release (the bend add-on,
   `dist/lk3d-bend.min.js`).
-- **The core's budget: 74.6 KB**, from 74.5, the ceiling of the user's decision of 23 November 2026 over 0.8.0 and
+- **The core's budget: 74.7 KB**, from 74.5, the ceiling of the user's decision of 23 November 2026 over 0.8.0 and
   0.9.0, frozen since. A new written decision, the user's of 10 December 2026 for bending parts: the core may grow to
-  at most 75.1 KB, each step to the code's measured need; this first step is the joints' solver carrying bend joints
-  (76,313 bytes).
+  at most 75.1 KB, each step to the code's measured need: 74.6 for the joints' solver carrying bend joints (76,313
+  bytes), then 74.7 for the figure's bend hook (76,436 bytes: a bending part's geometry its own, the pose calling the
+  bend add-on, a scene with a bend joint refused without it).
+- **The bend add-on's budget: 1.7 KB** (`BEND_BUDGET_KB`, `dist/lk3d-bend.min.js`, 1,697 bytes), its measured need,
+  the user's decision of 10 December 2026 over the 1.5 KB first set.
 
 ## 0.9.0 (28 November 2026)
 

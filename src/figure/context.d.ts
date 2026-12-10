@@ -236,6 +236,7 @@ export interface Ctx {
   handles_: Grip[];
   /** counted up whenever a motion's or a joint's value changes (the joints are solved again then) */
   poseVersion_: number;
+  bendNow_: (part: any) => void;
   /** a motion's id → its step in the frame loop, while it plays */
   playing_: Map<string, (now: number) => boolean>;
   /** where taking apart and the page's offset move a part */

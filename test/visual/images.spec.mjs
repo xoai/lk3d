@@ -45,6 +45,9 @@ const runs = [
   ['engine', 'pen', null, 'ortho'],
   ['generator', 'pen', null, 'ortho'],
   ['generator', 'ink', null, 'ortho'],
+  // bending parts (the bend add-on) in the 2D fallback too
+  ['bend-strand', '2d'],
+  ['bend-strand', 'pen2d'],
   // realism's materials in the brighter studio (env: 'bright', the detail add-on's)
   ['materials', 'studio', null, null, null, null, 'bright'],
 ];
